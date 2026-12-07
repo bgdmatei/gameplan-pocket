@@ -9,7 +9,9 @@ import { createCatalogService } from './catalog/service';
 import { createDb } from './db/client';
 import { assertAppRole } from './db/roles';
 import { loadDotEnv, readEnv } from './env';
-import { createJobQueue } from './jobs/queue';
+import { STEAM_IMPORT_QUEUE, createJobQueue } from './jobs/queue';
+import { createSteamLinkService } from './steam/link';
+import { createSteamLinkRepository } from './steam/link-repository';
 import { consoleLogger } from './logger';
 import { createPokeHub } from './sync/events/hub';
 import { createPokeListener } from './sync/events/listener';
@@ -86,6 +88,7 @@ try {
 const jobs = createJobQueue({ connectionString: env.DATABASE_URL, logger });
 try {
   await jobs.start();
+  await jobs.createQueue(STEAM_IMPORT_QUEUE);
 } catch (error) {
   console.error(
     `The job queue could not start: ${error instanceof Error ? error.message : 'unknown'}.`,
@@ -93,12 +96,26 @@ try {
   await db.destroy();
   process.exit(1);
 }
+const steam =
+  env.PUBLIC_URL === undefined || env.STEAM_API_KEY === undefined
+    ? null
+    : createSteamLinkService({
+        repository: createSteamLinkRepository(db),
+        publicUrl: env.PUBLIC_URL,
+        queueImport: async (userId) => {
+          await jobs.send(STEAM_IMPORT_QUEUE, { userId });
+        },
+        logger,
+        now: () => Date.now(),
+      });
+
 const server = serve({
   fetch: createApp({
     catalog,
     auth,
     sync,
     pokes,
+    steam,
     corsOrigins: env.CORS_ORIGINS,
     logger,
     apiKey: env.CATALOG_API_KEY,

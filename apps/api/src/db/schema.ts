@@ -38,6 +38,18 @@ export type ExternalIdsTable = {
   fetched_at: FetchedAt;
 };
 
+export type SteamLinksTable = {
+  user_id: string;
+  steam_id: string;
+  linked_at: ColumnType<Date, Date | undefined, Date>;
+};
+
+export type SteamLinkNoncesTable = {
+  nonce_hash: string;
+  user_id: string;
+  expires_at: Date;
+};
+
 export type SearchCacheTable = {
   /** Normalised query text. */
   query: string;
@@ -208,6 +220,8 @@ export type Database = {
   platforms: PlatformsTable;
   search_cache: SearchCacheTable;
   external_ids: ExternalIdsTable;
+  steam_links: SteamLinksTable;
+  steam_link_nonces: SteamLinkNoncesTable;
   users: UsersTable;
   auth_identities: AuthIdentitiesTable;
   auth_codes: AuthCodesTable;

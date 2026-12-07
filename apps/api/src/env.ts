@@ -37,6 +37,16 @@ const envSchema = z
     RESEND_API_KEY: optionalString,
     EMAIL_FROM: optionalString,
     CORS_ORIGINS: originsSchema,
+    PUBLIC_URL: optionalString.pipe(
+      z
+        .url()
+        .refine((value) => {
+          const url = new URL(value);
+          const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+          return (url.protocol === 'https:' || local) && url.pathname === '/' && url.search === '';
+        })
+        .optional(),
+    ),
     STEAM_API_KEY: optionalString
       .transform((value) => value?.trim())
       .pipe(

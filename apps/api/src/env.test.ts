@@ -23,6 +23,17 @@ describe('readEnv', () => {
 
   // The console transport prints sign-in codes; in production that is a
   // log full of working codes (SPEC-auth-identity.md §Never).
+  it.each([
+    { url: 'https://gameplan-api.onrender.com', ok: true },
+    { url: 'http://localhost:3000', ok: true },
+    { url: 'http://gameplan-api.onrender.com', ok: false },
+    { url: 'https://host.example/api', ok: false },
+  ])('takes $url as the public URL: $ok', ({ url, ok }) => {
+    const read = () => readEnv({ ...valid, PUBLIC_URL: url });
+    if (ok) expect(read().PUBLIC_URL).toBe(url);
+    else expect(read).toThrow(/PUBLIC_URL/);
+  });
+
   it('takes a Steam key trimmed, treats a blank one as unset, and refuses a malformed one', () => {
     const key = 'A1B2C3D4E5F60718293A4B5C6D7E8F90';
     expect(readEnv({ ...valid, STEAM_API_KEY: ` ${key} ` }).STEAM_API_KEY).toBe(key);

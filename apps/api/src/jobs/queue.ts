@@ -6,6 +6,8 @@ import { APP_ROLE, JOB_SCHEMA } from '../db/roles';
 import type { Database } from '../db/schema';
 import type { Logger } from '../logger';
 
+export const STEAM_IMPORT_QUEUE = 'steam-import';
+
 const BUNDLED_VERSION = pgBossPackage.pgboss.schema;
 
 const INSTALL_LOCK = sql`hashtext('gameplan.job-queue.install')`;

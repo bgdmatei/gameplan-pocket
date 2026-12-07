@@ -24,6 +24,13 @@ export {
   referenceResponseSchema,
 } from './catalog';
 export type { ErrorResponse, GameResponse, GamesResponse, ReferenceResponse } from './catalog';
+export {
+  STEAM_LINK_RESULTS,
+  steamLinkResultSchema,
+  steamLinkStartResponseSchema,
+  steamLinkStatusSchema,
+} from './imports';
+export type { SteamLinkResult, SteamLinkStartResponse, SteamLinkStatus } from './imports';
 export { HEADERS, PROTOCOL_VERSION } from './protocol';
 export { POKE_EVENT, pokeSchema } from './sync-events';
 export type { Poke } from './sync-events';

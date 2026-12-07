@@ -15,6 +15,8 @@ import { createCatalogService } from '../catalog/service';
 import type { Database } from '../db/schema';
 import { createPokeHub } from '../sync/events/hub';
 import type { PokeHub } from '../sync/events/hub';
+import { createSteamLinkService } from '../steam/link';
+import { createSteamLinkRepository } from '../steam/link-repository';
 import { createSyncRepository } from '../sync/repository';
 import { createSyncService } from '../sync/service';
 import type { ProtocolRange } from '../version-gate';
@@ -22,6 +24,14 @@ import { createTestDatabase, createTestDb } from './database';
 
 export const TEST_SECRETS = { jwt: 'j'.repeat(32), code: 'c'.repeat(32) } as const;
 export const TEST_API_KEY = 'test-api-key-0123456789';
+export const TEST_PUBLIC_URL = 'https://api.gameplan.test';
+
+export type TestSteam = {
+  queued: string[];
+  queueFails: boolean;
+  answer: string;
+  asked: URLSearchParams[];
+};
 
 export type SentCode = { to: string; code: string };
 
@@ -77,7 +87,7 @@ export const createTestApp = async ({
   protocols,
   ...options
 }: TestAuthOptions & { corsOrigins?: readonly string[]; protocols?: ProtocolRange } = {}): Promise<
-  TestAuth & { app: Hono; dbUrl: string; pokes: PokeHub }
+  TestAuth & { app: Hono; dbUrl: string; pokes: PokeHub; steam: TestSteam }
 > => {
   const database = await createTestDatabase();
   await database.migrator.destroy();
@@ -95,17 +105,38 @@ export const createTestApp = async ({
     now: testAuth.clock.now,
   });
   const pokes = createPokeHub();
+  const steam: TestSteam = {
+    queued: [],
+    queueFails: false,
+    answer: 'ns:http://specs.openid.net/auth/2.0\nis_valid:true\n',
+    asked: [],
+  };
+  const steamLink = createSteamLinkService({
+    repository: createSteamLinkRepository(testAuth.db),
+    publicUrl: TEST_PUBLIC_URL,
+    queueImport: async (userId) => {
+      if (steam.queueFails) throw new Error('queue down');
+      steam.queued.push(userId);
+    },
+    logger,
+    now: testAuth.clock.now,
+    fetch: async (_input, init) => {
+      steam.asked.push(new URLSearchParams(String(init?.body)));
+      return new Response(steam.answer);
+    },
+  });
   const app = createApp({
     catalog,
     auth: testAuth.auth,
     sync,
     pokes,
+    steam: steamLink,
     corsOrigins,
     logger,
     apiKey: TEST_API_KEY,
     ...(protocols !== undefined && { protocols }),
   });
-  return { ...testAuth, app, dbUrl: database.appUrl, pokes };
+  return { ...testAuth, app, dbUrl: database.appUrl, pokes, steam };
 };
 
 /**
