@@ -7,6 +7,8 @@ import { createAuthRoutes } from './auth/routes';
 import type { AuthService } from './auth/service';
 import { createCatalogRoutes } from './catalog/routes';
 import type { CatalogService } from './catalog/service';
+import { createImportRoutes } from './imports/routes';
+import type { ImportService } from './imports/service';
 import type { SteamLinkService } from './steam/link';
 import { createSteamRoutes } from './steam/routes';
 import { createCors } from './cors';
@@ -23,6 +25,7 @@ export type AppDependencies = {
   sync: SyncService;
   pokes: PokeHub;
   steam: SteamLinkService | null;
+  imports: ImportService | null;
   /** Origins browsers may call from (`CORS_ORIGINS`); empty until the web app exists. */
   corsOrigins: readonly string[];
   logger: Logger;
@@ -51,6 +54,7 @@ export const createApp = ({
   sync,
   pokes,
   steam,
+  imports,
   corsOrigins,
   logger,
   apiKey,
@@ -74,6 +78,7 @@ export const createApp = ({
   app.route('/catalog', createCatalogRoutes(catalog));
   app.route('/auth', createAuthRoutes(auth));
   app.route('/steam', createSteamRoutes(steam, auth));
+  app.route('/imports', createImportRoutes(imports, auth));
   app.route('/sync', createSyncRoutes(sync, auth, protocols, { pokes, logger }));
   app.get('/me', requireUser(auth), async (c) => {
     const me = await auth.me(c.get('user'));

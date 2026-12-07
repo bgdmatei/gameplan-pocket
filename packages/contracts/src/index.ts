@@ -25,12 +25,23 @@ export {
 } from './catalog';
 export type { ErrorResponse, GameResponse, GamesResponse, ReferenceResponse } from './catalog';
 export {
+  IMPORT_FAILURES,
+  IMPORT_STATES,
   STEAM_LINK_RESULTS,
+  importResponseSchema,
+  importSchema,
   steamLinkResultSchema,
   steamLinkStartResponseSchema,
   steamLinkStatusSchema,
 } from './imports';
-export type { SteamLinkResult, SteamLinkStartResponse, SteamLinkStatus } from './imports';
+export type {
+  Import,
+  ImportFailure,
+  ImportResponse,
+  SteamLinkResult,
+  SteamLinkStartResponse,
+  SteamLinkStatus,
+} from './imports';
 export { HEADERS, PROTOCOL_VERSION } from './protocol';
 export { POKE_EVENT, pokeSchema } from './sync-events';
 export type { Poke } from './sync-events';

@@ -50,6 +50,7 @@ describe('catalog routes', () => {
       auth: (await createTestAuth(db)).auth,
       sync: createSyncService({ repository: createSyncRepository(db), logger, now: Date.now }),
       steam: null,
+      imports: null,
       pokes: createPokeHub(),
       corsOrigins: [],
       logger,

@@ -15,6 +15,13 @@ import { createCatalogService } from '../catalog/service';
 import type { Database } from '../db/schema';
 import { createPokeHub } from '../sync/events/hub';
 import type { PokeHub } from '../sync/events/hub';
+import type { Game } from '@gameplan/domain';
+import type { SteamMatch } from '../catalog/igdb/map';
+import { createImportRepository } from '../imports/repository';
+import { createImportService } from '../imports/service';
+import type { ImportService } from '../imports/service';
+import type { OwnedSteamGame } from '../steam/client';
+import { createFakeSteam } from '../steam/fake';
 import { createSteamLinkService } from '../steam/link';
 import { createSteamLinkRepository } from '../steam/link-repository';
 import { createSyncRepository } from '../sync/repository';
@@ -28,6 +35,9 @@ export const TEST_PUBLIC_URL = 'https://api.gameplan.test';
 
 export type TestSteam = {
   queued: string[];
+  enqueued: string[];
+  libraries: Record<string, readonly OwnedSteamGame[] | 'private'>;
+  steamCalls: () => number;
   queueFails: boolean;
   answer: string;
   asked: URLSearchParams[];
@@ -85,15 +95,28 @@ export const createTestAuth = async (
 export const createTestApp = async ({
   corsOrigins = [],
   protocols,
+  catalogGames = [],
+  steamMatches = [],
   ...options
-}: TestAuthOptions & { corsOrigins?: readonly string[]; protocols?: ProtocolRange } = {}): Promise<
-  TestAuth & { app: Hono; dbUrl: string; pokes: PokeHub; steam: TestSteam }
+}: TestAuthOptions & {
+  corsOrigins?: readonly string[];
+  protocols?: ProtocolRange;
+  catalogGames?: readonly Game[];
+  steamMatches?: readonly SteamMatch[];
+} = {}): Promise<
+  TestAuth & {
+    app: Hono;
+    dbUrl: string;
+    pokes: PokeHub;
+    steam: TestSteam;
+    imports: ImportService;
+  }
 > => {
   const database = await createTestDatabase();
   await database.migrator.destroy();
   const testAuth = await createTestAuth(database.app, options);
   const logger = { warn: (line: string) => testAuth.logs.push(line) };
-  const igdb = createFakeIgdb([], { genres: [], platforms: [] });
+  const igdb = createFakeIgdb(catalogGames, { genres: [], platforms: [], steam: steamMatches });
   const catalog = createCatalogService({
     repository: createCatalogRepository(testAuth.db),
     igdb: igdb.client,
@@ -105,18 +128,35 @@ export const createTestApp = async ({
     now: testAuth.clock.now,
   });
   const pokes = createPokeHub();
+  const libraries: TestSteam['libraries'] = {};
+  const fakeSteam = createFakeSteam(libraries);
   const steam: TestSteam = {
     queued: [],
+    enqueued: [],
+    libraries,
+    steamCalls: fakeSteam.calls,
     queueFails: false,
     answer: 'ns:http://specs.openid.net/auth/2.0\nis_valid:true\n',
     asked: [],
   };
+  const imports = createImportService({
+    repository: createImportRepository(testAuth.db),
+    steam: fakeSteam.client,
+    catalog,
+    enqueue: async (importId) => {
+      steam.enqueued.push(importId);
+    },
+    logger,
+    now: testAuth.clock.now,
+    privateRetryMs: 0,
+  });
   const steamLink = createSteamLinkService({
     repository: createSteamLinkRepository(testAuth.db),
     publicUrl: TEST_PUBLIC_URL,
     queueImport: async (userId) => {
       if (steam.queueFails) throw new Error('queue down');
       steam.queued.push(userId);
+      await imports.start(userId);
     },
     logger,
     now: testAuth.clock.now,
@@ -131,12 +171,13 @@ export const createTestApp = async ({
     sync,
     pokes,
     steam: steamLink,
+    imports,
     corsOrigins,
     logger,
     apiKey: TEST_API_KEY,
     ...(protocols !== undefined && { protocols }),
   });
-  return { ...testAuth, app, dbUrl: database.appUrl, pokes, steam };
+  return { ...testAuth, app, dbUrl: database.appUrl, pokes, steam, imports };
 };
 
 /**

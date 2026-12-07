@@ -42,6 +42,7 @@ const setup = async (answer: (url: string) => Response) => {
     auth,
     sync,
     steam: null,
+    imports: null,
     pokes: createPokeHub(),
     corsOrigins: [],
     logger,

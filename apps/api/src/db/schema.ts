@@ -1,3 +1,4 @@
+import type { Import, ImportFailure } from '@gameplan/contracts';
 import type { ColumnType, Generated } from 'kysely';
 
 /** When a row was fetched: set by the database, read back as a `Date`. */
@@ -48,6 +49,33 @@ export type SteamLinkNoncesTable = {
   nonce_hash: string;
   user_id: string;
   expires_at: Date;
+};
+
+export type ImportState = Import['state'];
+
+export type ImportsTable = {
+  id: Generated<string>;
+  user_id: string;
+  state: ImportState;
+  reason: ImportFailure | null;
+  total: ColumnType<number, number | undefined, number>;
+  done: ColumnType<number, number | undefined, number>;
+  matched: ColumnType<number, number | undefined, number>;
+  unmatched: ColumnType<number, number | undefined, number>;
+  last_clock: string | null;
+  created_at: ColumnType<Date, Date | undefined, never>;
+  started_at: Date | null;
+  finished_at: Date | null;
+};
+
+export type ImportGamesTable = { user_id: string; game_id: number; steam_minutes: number };
+
+export type ImportUnmatchedTable = {
+  user_id: string;
+  app_id: number;
+  name: string;
+  state: ColumnType<'open' | 'matched' | 'ignored', 'open' | 'matched' | 'ignored' | undefined>;
+  game_id: number | null;
 };
 
 export type SearchCacheTable = {
@@ -222,6 +250,9 @@ export type Database = {
   external_ids: ExternalIdsTable;
   steam_links: SteamLinksTable;
   steam_link_nonces: SteamLinkNoncesTable;
+  imports: ImportsTable;
+  import_games: ImportGamesTable;
+  import_unmatched: ImportUnmatchedTable;
   users: UsersTable;
   auth_identities: AuthIdentitiesTable;
   auth_codes: AuthCodesTable;

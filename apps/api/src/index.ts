@@ -9,7 +9,17 @@ import { createCatalogService } from './catalog/service';
 import { createDb } from './db/client';
 import { assertAppRole } from './db/roles';
 import { loadDotEnv, readEnv } from './env';
-import { STEAM_IMPORT_QUEUE, createJobQueue } from './jobs/queue';
+import { z } from 'zod';
+import { createImportRepository } from './imports/repository';
+import { createImportService } from './imports/service';
+import {
+  IMPORT_RETRY_LIMIT,
+  STEAM_IMPORT_DAILY,
+  STEAM_IMPORT_QUEUE,
+  createJobQueue,
+  createQueues,
+} from './jobs/queue';
+import { createSteamFromEnv } from './steam/create';
 import { createSteamLinkService } from './steam/link';
 import { createSteamLinkRepository } from './steam/link-repository';
 import { consoleLogger } from './logger';
@@ -88,7 +98,7 @@ try {
 const jobs = createJobQueue({ connectionString: env.DATABASE_URL, logger });
 try {
   await jobs.start();
-  await jobs.createQueue(STEAM_IMPORT_QUEUE);
+  await createQueues(jobs);
 } catch (error) {
   console.error(
     `The job queue could not start: ${error instanceof Error ? error.message : 'unknown'}.`,
@@ -96,18 +106,47 @@ try {
   await db.destroy();
   process.exit(1);
 }
+const steamClient = createSteamFromEnv(env);
+const imports =
+  steamClient === null
+    ? null
+    : createImportService({
+        repository: createImportRepository(db),
+        steam: steamClient,
+        catalog,
+        enqueue: async (importId) => {
+          await jobs.send(STEAM_IMPORT_QUEUE, { importId });
+        },
+        logger,
+        now: () => Date.now(),
+      });
 const steam =
-  env.PUBLIC_URL === undefined || env.STEAM_API_KEY === undefined
+  env.PUBLIC_URL === undefined || imports === null
     ? null
     : createSteamLinkService({
         repository: createSteamLinkRepository(db),
         publicUrl: env.PUBLIC_URL,
         queueImport: async (userId) => {
-          await jobs.send(STEAM_IMPORT_QUEUE, { userId });
+          await imports.start(userId);
         },
         logger,
         now: () => Date.now(),
       });
+
+if (imports !== null) {
+  const importJob = z.object({ importId: z.uuid() });
+  await jobs.work(STEAM_IMPORT_QUEUE, async ([job]) => {
+    const parsed = importJob.safeParse(job?.data);
+    if (job === undefined || !parsed.success) return;
+    await imports.run(parsed.data.importId, {
+      finalAttempt: job.retryCount >= IMPORT_RETRY_LIMIT,
+    });
+  });
+  await jobs.work(STEAM_IMPORT_DAILY, async () => {
+    await imports.startAll();
+  });
+  await jobs.schedule(STEAM_IMPORT_DAILY, '0 4 * * *');
+}
 
 const server = serve({
   fetch: createApp({
@@ -116,6 +155,7 @@ const server = serve({
     sync,
     pokes,
     steam,
+    imports,
     corsOrigins: env.CORS_ORIGINS,
     logger,
     apiKey: env.CATALOG_API_KEY,

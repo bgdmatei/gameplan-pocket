@@ -14,6 +14,7 @@ export type RandomBytes = (length: number) => Uint8Array;
  */
 const ENTRY_NAMESPACE = '1f4dc284-da8c-4ffc-baa5-a87024213a1b';
 const TAG_NAMESPACE = '1bb4794b-51b4-444e-878b-7b9025e933d0';
+const IMPORT_OP_NAMESPACE = 'f3a6c2e1-8d4b-4c7a-9e15-2b6d8f0a3c47';
 
 /** A time-ordered id for an op or a user-created row (UUIDv7). */
 export const newId = (randomBytes: RandomBytes, nowMs: number): string =>
@@ -29,6 +30,9 @@ export const entryId = (gameId: number): string => v5(String(gameId), ENTRY_NAME
 /** The same tag added to the same entry on two devices becomes one row. */
 export const tagId = (entryIdValue: string, tag: string): string =>
   v5(tagIdentityKey(entryIdValue, tag), TAG_NAMESPACE);
+
+export const importOpId = (importId: string, gameId: number, write: number): string =>
+  v5(`${importId}:${String(gameId)}:${String(write)}`, IMPORT_OP_NAMESPACE);
 
 /** This device's name in every clock it issues: 16 lowercase hex characters. */
 export const newNodeId = (randomBytes: RandomBytes): string =>

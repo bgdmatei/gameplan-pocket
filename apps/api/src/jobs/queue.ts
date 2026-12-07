@@ -7,6 +7,25 @@ import type { Database } from '../db/schema';
 import type { Logger } from '../logger';
 
 export const STEAM_IMPORT_QUEUE = 'steam-import';
+export const STEAM_IMPORT_DAILY = 'steam-import-daily';
+export const IMPORT_RETRY_LIMIT = 5;
+
+const QUEUES = {
+  [STEAM_IMPORT_QUEUE]: {
+    retryLimit: IMPORT_RETRY_LIMIT,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 30 * 60,
+  },
+  [STEAM_IMPORT_DAILY]: { retryLimit: 2, retryDelay: 300, expireInSeconds: 30 * 60 },
+} as const;
+
+export const createQueues = async (boss: PgBoss): Promise<void> => {
+  for (const [name, options] of Object.entries(QUEUES)) {
+    await boss.createQueue(name, options);
+    await boss.updateQueue(name, options);
+  }
+};
 
 const BUNDLED_VERSION = pgBossPackage.pgboss.schema;
 

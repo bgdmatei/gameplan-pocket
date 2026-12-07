@@ -13,3 +13,29 @@ export const steamLinkStatusSchema = z.object({
   linkedAt: z.iso.datetime().nullable(),
 });
 export type SteamLinkStatus = z.infer<typeof steamLinkStatusSchema>;
+
+export const IMPORT_STATES = ['queued', 'running', 'done', 'failed'] as const;
+
+export const IMPORT_FAILURES = [
+  'private_profile',
+  'not_linked',
+  'invalid_steam_id',
+  'unavailable',
+] as const;
+
+export const importSchema = z.object({
+  id: z.uuid(),
+  state: z.enum(IMPORT_STATES),
+  reason: z.enum(IMPORT_FAILURES).nullable(),
+  total: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+  matched: z.number().int().nonnegative(),
+  unmatched: z.number().int().nonnegative(),
+  startedAt: z.iso.datetime().nullable(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+export type Import = z.infer<typeof importSchema>;
+export type ImportFailure = (typeof IMPORT_FAILURES)[number];
+
+export const importResponseSchema = z.object({ import: importSchema.nullable() });
+export type ImportResponse = z.infer<typeof importResponseSchema>;

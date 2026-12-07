@@ -55,6 +55,7 @@ export const errorResponseSchema = z.discriminatedUnion('error', [
   z.object({ error: z.literal('update_required') }),
   z.object({ error: z.literal('unsupported_protocol') }),
   z.object({ error: z.literal('steam_unavailable') }),
+  z.object({ error: z.literal('steam_not_linked') }),
   z.object({ error: z.literal('internal') }),
 ]);
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
