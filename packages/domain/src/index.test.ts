@@ -40,6 +40,7 @@ const EXPECTED_EXPORTS = [
   'ratingSchema',
   'ratingToStars',
   'starsToRating',
+  'PLAYTIME_MAX_MINUTES',
   'playtimeMinutesSchema',
   'hoursMinutesToMinutes',
   'minutesToHoursMinutes',

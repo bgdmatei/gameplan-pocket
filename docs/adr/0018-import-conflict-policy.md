@@ -23,6 +23,9 @@ Option 3. The door refuses a device op whose clock carries the import node id, s
   - **owned on Steam**, a field only the import writes (the door refuses it from devices);
   - **playtime, added**: Steam's playtime is added to the app's. The server keeps the last Steam figure it used per user and game. The first import meeting an entry adds all of Steam's playtime, and each later one adds only Steam's increase since. A device's playtime edit is kept, and later increases go on top of it. A lower Steam figure (a refund, family sharing) adds nothing and becomes the new last figure.
   - **nothing else**: status, rating, platform, favourite and the rest are set only when the import creates the entry.
+
+  On an entry the server already holds, fields it lacks are filled at the earliest clock, so they never overwrite a device's, and the playtime increase takes a clock past every field clock the row holds, so it lands after every edit the server has seen, even from a device whose clock runs ahead.
+
 - **Playtime is added exactly once.** The playtime op and the new last Steam figure are written in one transaction, so a job retried after a crash (ADR-013) finds the figure already moved and adds nothing again.
 - **Unmatched games matched by hand** are remembered for that user's later imports only. The shared `external_ids` table is filled from IGDB's answers alone, so one account can't change another's matches.
 
@@ -31,7 +34,7 @@ Option 3. The door refuses a device op whose clock carries the import node id, s
 - An import never undoes a device's edit to any field but playtime, and playtime only grows by what Steam adds.
 - **Known limit:** when a device's offline add of a game wins over the import's create, the device's playtime wins too, and Steam's minutes up to that import are never added (later increases are).
 - **Known limit (owner's choice, 2026-12-07):** a user who already typed their Steam playtime into the app gets it counted twice by the first import, because Steam's playtime is added, not compared. They can correct it once; later imports add only increases.
-- A device's playtime edit not yet pushed when an import writes still wins by last-writer-wins, as any concurrent edit does, and that import's increase is lost.
+- A device's playtime edit not yet pushed when an import writes races it like any concurrent edit: the later clock wins. If the device's is later, that import's increase is lost; if the import's is later, the typed value is (revised 2026-12-07, #76).
 - The reserved node id must never be issued to a device; a device's random one matching it is a 1 in 2^64 chance.
 
 ## Revisit if

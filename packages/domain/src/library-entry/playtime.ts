@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { DomainValidationError } from '../shared/errors';
 
 /** Upper bound is a sanity check, not a real limit: ~1,900 years of play. */
-export const playtimeMinutesSchema = z.number().int().min(0).max(1_000_000);
+export const PLAYTIME_MAX_MINUTES = 1_000_000;
+
+export const playtimeMinutesSchema = z.number().int().min(0).max(PLAYTIME_MAX_MINUTES);
 
 export type HoursMinutes = { hours: number; minutes: number };
 

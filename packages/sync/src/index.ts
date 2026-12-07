@@ -11,6 +11,8 @@ export {
 export type { Hlc } from './clock/hlc';
 export { entryId, newId, newNodeId, tagId } from './ids';
 export { IMPORT_NODE_ID } from './import/node';
+export { IMPORT_CREATE_CLOCK, importChange } from './import/import-change';
+export type { ImportChange, ImportContext, ImportWrite, OwnedGame } from './import/import-change';
 export type { RandomBytes } from './ids';
 export {
   OP_SCHEMA_VERSION,
