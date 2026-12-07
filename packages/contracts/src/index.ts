@@ -33,6 +33,9 @@ export {
   steamLinkResultSchema,
   steamLinkStartResponseSchema,
   steamLinkStatusSchema,
+  unmatchedChoiceSchema,
+  unmatchedGameSchema,
+  unmatchedResponseSchema,
 } from './imports';
 export type {
   Import,
@@ -41,6 +44,9 @@ export type {
   SteamLinkResult,
   SteamLinkStartResponse,
   SteamLinkStatus,
+  UnmatchedChoice,
+  UnmatchedGame,
+  UnmatchedResponse,
 } from './imports';
 export { HEADERS, PROTOCOL_VERSION } from './protocol';
 export { POKE_EVENT, pokeSchema } from './sync-events';

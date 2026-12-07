@@ -76,6 +76,8 @@ export type ImportUnmatchedTable = {
   name: string;
   state: ColumnType<'open' | 'matched' | 'ignored', 'open' | 'matched' | 'ignored' | undefined>;
   game_id: number | null;
+  playtime_minutes: ColumnType<number, number | undefined, number>;
+  played_recently: ColumnType<boolean, boolean | undefined, boolean>;
 };
 
 export type SearchCacheTable = {

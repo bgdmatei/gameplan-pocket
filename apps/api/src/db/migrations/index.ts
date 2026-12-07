@@ -10,6 +10,7 @@ import { migration008 } from './008-owned-on-steam';
 import { migration009 } from './009-external-ids';
 import { migration010 } from './010-steam-links';
 import { migration011 } from './011-imports';
+import { migration012 } from './012-unmatched-playtime';
 
 /**
  * Every migration, keyed by a name that sorts in the order they run.
@@ -27,4 +28,5 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '009-external-ids': migration009,
   '010-steam-links': migration010,
   '011-imports': migration011,
+  '012-unmatched-playtime': migration012,
 };

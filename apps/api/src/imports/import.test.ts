@@ -308,6 +308,7 @@ describe('Steam import', () => {
         resolveSteamApps: async () => {
           throw new Error('IGDB down');
         },
+        getGames: async () => ({ games: [], stale: true }),
       },
       enqueue: async () => undefined,
       logger: { warn: () => undefined },

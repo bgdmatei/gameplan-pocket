@@ -39,3 +39,18 @@ export type ImportFailure = (typeof IMPORT_FAILURES)[number];
 
 export const importResponseSchema = z.object({ import: importSchema.nullable() });
 export type ImportResponse = z.infer<typeof importResponseSchema>;
+
+export const unmatchedGameSchema = z.object({
+  appId: z.number().int().positive(),
+  name: z.string(),
+});
+export type UnmatchedGame = z.infer<typeof unmatchedGameSchema>;
+
+export const unmatchedResponseSchema = z.object({ games: z.array(unmatchedGameSchema) });
+export type UnmatchedResponse = z.infer<typeof unmatchedResponseSchema>;
+
+export const unmatchedChoiceSchema = z.union([
+  z.strictObject({ gameId: z.number().int().positive() }),
+  z.strictObject({ ignore: z.literal(true) }),
+]);
+export type UnmatchedChoice = z.infer<typeof unmatchedChoiceSchema>;

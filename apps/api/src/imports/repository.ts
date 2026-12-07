@@ -1,6 +1,6 @@
 import { entryId } from '@gameplan/sync';
 import type { Op, RowState } from '@gameplan/sync';
-import type { Kysely, Selectable } from 'kysely';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import type { ImportFailure } from '@gameplan/contracts';
 import type { Database, ImportState, ImportsTable } from '../db/schema';
 import { lockUserLog, pushWithin, readRowStates } from '../sync/repository';
@@ -10,6 +10,18 @@ const UNIQUE_VIOLATION = '23505';
 export type ImportRow = Selectable<ImportsTable>;
 
 export type BatchWrite = { ops: Op[]; figures: Map<number, number>; lastClock: string | null };
+
+export type UnmatchedGame = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  playedRecently: boolean;
+};
+
+export type UnmatchedRow = UnmatchedGame & {
+  state: 'open' | 'matched' | 'ignored';
+  gameId: number | null;
+};
 
 export type UserMatch = { appId: number; state: 'matched' | 'ignored'; gameId: number | null };
 
@@ -130,27 +142,80 @@ export const createImportRepository = (db: Kysely<Database>) => {
         .execute();
     },
 
-    saveUnmatched: async (
-      userId: string,
-      games: readonly { appId: number; name: string }[],
-    ): Promise<void> => {
+    saveUnmatched: async (userId: string, games: readonly UnmatchedGame[]): Promise<void> => {
       if (games.length === 0) return;
       await db
         .insertInto('import_unmatched')
-        .values(games.map(({ appId, name }) => ({ user_id: userId, app_id: appId, name })))
+        .values(
+          games.map((game) => ({
+            user_id: userId,
+            app_id: game.appId,
+            name: game.name,
+            playtime_minutes: game.playtimeMinutes,
+            played_recently: game.playedRecently,
+          })),
+        )
         .onConflict((conflict) =>
           conflict.columns(['user_id', 'app_id']).doUpdateSet((eb) => ({
             name: eb.ref('excluded.name'),
+            playtime_minutes: eb.ref('excluded.playtime_minutes'),
+            played_recently: eb.ref('excluded.played_recently'),
           })),
         )
         .execute();
     },
 
+    openUnmatched: async (userId: string): Promise<{ appId: number; name: string }[]> =>
+      (
+        await db
+          .selectFrom('import_unmatched')
+          .select(['app_id', 'name'])
+          .where('user_id', '=', userId)
+          .where('state', '=', 'open')
+          .orderBy('name')
+          .orderBy('app_id')
+          .execute()
+      ).map((row) => ({ appId: row.app_id, name: row.name })),
+
+    unmatchedOf: async (userId: string, appId: number): Promise<UnmatchedRow | null> => {
+      const row = await db
+        .selectFrom('import_unmatched')
+        .select(['app_id', 'name', 'playtime_minutes', 'played_recently', 'state', 'game_id'])
+        .where('user_id', '=', userId)
+        .where('app_id', '=', appId)
+        .executeTakeFirst();
+      return row === undefined
+        ? null
+        : {
+            appId: row.app_id,
+            name: row.name,
+            playtimeMinutes: row.playtime_minutes,
+            playedRecently: row.played_recently,
+            state: row.state,
+            gameId: row.game_id,
+          };
+    },
+
+    choose: async (
+      userId: string,
+      appId: number,
+      choice: { state: 'matched'; gameId: number } | { state: 'ignored' },
+      within: Kysely<Database> | Transaction<Database> = db,
+    ): Promise<void> => {
+      await within
+        .updateTable('import_unmatched')
+        .set({ state: choice.state, game_id: choice.state === 'matched' ? choice.gameId : null })
+        .where('user_id', '=', userId)
+        .where('app_id', '=', appId)
+        .execute();
+    },
+
     writeBatch: async (
-      importId: string,
+      importId: string | null,
       userId: string,
       gameIds: readonly number[],
       compute: (rows: Map<number, RowState>, figures: Map<number, number>) => BatchWrite,
+      alongside?: (tx: Transaction<Database>) => Promise<void>,
     ): Promise<void> => {
       await db.transaction().execute(async (tx) => {
         await lockUserLog(tx, userId);
@@ -187,6 +252,8 @@ export const createImportRepository = (db: Kysely<Database>) => {
             )
             .execute();
         }
+        await alongside?.(tx);
+        if (importId === null) return;
         await tx
           .updateTable('imports')
           .set((eb) => ({

@@ -64,7 +64,7 @@ export const createImportService = ({
 }: {
   repository: ImportRepository;
   steam: SteamClient;
-  catalog: Pick<CatalogService, 'resolveSteamApps'>;
+  catalog: Pick<CatalogService, 'resolveSteamApps' | 'getGames'>;
   enqueue: (importId: string) => Promise<void>;
   logger: Logger;
   now: () => number;
@@ -82,47 +82,73 @@ export const createImportService = ({
     logger.warn(`steam import failed: ${reason}`);
   };
 
-  const writeAll = async (row: ImportRow, games: Map<number, OwnedGame>): Promise<void> => {
-    let lastClock = row.last_clock ?? (await repository.lastClock(row.user_id));
+  const writeGames = async (
+    {
+      userId,
+      importId,
+      opKey,
+      addToHeld = false,
+      alongside,
+    }: {
+      userId: string;
+      importId: string | null;
+      opKey: string;
+      addToHeld?: boolean;
+      alongside?: Parameters<ImportRepository['writeBatch']>[4];
+    },
+    games: Map<number, OwnedGame>,
+    startClock: string | null,
+  ): Promise<void> => {
+    let lastClock = startClock ?? (await repository.lastClock(userId));
     for (const gameIds of chunks(
       [...games.keys()].sort((a, b) => a - b),
       BATCH,
     )) {
-      await repository.writeBatch(row.id, row.user_id, gameIds, (rows, figures): BatchWrite => {
-        const ops: Op[] = [];
-        const written = new Map<number, number>();
-        const nowMs = now();
-        for (const gameId of gameIds) {
-          const owned = games.get(gameId);
-          if (owned === undefined) continue;
-          const change = importChange(
-            owned,
-            rows.get(gameId) ?? { fields: {}, clocks: {} },
-            figures.get(gameId) ?? null,
-            { nowMs, lastClock },
-          );
-          written.set(gameId, change.steamMinutes);
-          change.writes.forEach((write, index) => {
-            const checked = checkOp(
-              {
-                id: importOpId(row.id, gameId, index),
-                entity: 'library_entry',
-                entityId: entryId(gameId),
-                type: 'set',
-                fields: write.fields,
-                hlc: write.hlc,
-                schemaVersion: OP_SCHEMA_VERSION,
-              },
-              nowMs,
-              'import',
+      await repository.writeBatch(
+        importId,
+        userId,
+        gameIds,
+        (rows, figures): BatchWrite => {
+          const ops: Op[] = [];
+          const written = new Map<number, number>();
+          const nowMs = now();
+          for (const gameId of gameIds) {
+            const given = games.get(gameId);
+            if (given === undefined) continue;
+            const held = figures.get(gameId) ?? null;
+            const owned = addToHeld
+              ? { ...given, playtimeMinutes: (held ?? 0) + given.playtimeMinutes }
+              : given;
+            const change = importChange(
+              owned,
+              rows.get(gameId) ?? { fields: {}, clocks: {} },
+              figures.get(gameId) ?? null,
+              { nowMs, lastClock },
             );
-            if (!checked.ok) throw new Error(`An import op was refused: ${checked.reason}.`);
-            ops.push(checked.op);
-            if (write.hlc > (lastClock ?? '')) lastClock = write.hlc;
-          });
-        }
-        return { ops, figures: written, lastClock };
-      });
+            written.set(gameId, change.steamMinutes);
+            change.writes.forEach((write, index) => {
+              const checked = checkOp(
+                {
+                  id: importOpId(opKey, gameId, index),
+                  entity: 'library_entry',
+                  entityId: entryId(gameId),
+                  type: 'set',
+                  fields: write.fields,
+                  hlc: write.hlc,
+                  schemaVersion: OP_SCHEMA_VERSION,
+                },
+                nowMs,
+                'import',
+              );
+              if (!checked.ok) throw new Error(`An import op was refused: ${checked.reason}.`);
+              ops.push(checked.op);
+              if (write.hlc > (lastClock ?? '')) lastClock = write.hlc;
+            });
+          }
+          return { ops, figures: written, lastClock };
+        },
+        alongside,
+      );
     }
   };
 
@@ -162,7 +188,11 @@ export const createImportService = ({
       unmatched: unmatched.length,
     });
 
-    await writeAll(row, games);
+    await writeGames(
+      { userId: row.user_id, importId: row.id, opKey: row.id },
+      games,
+      row.last_clock,
+    );
     await repository.finish(row.id, 'done', null, new Date(now()));
   };
 
@@ -205,6 +235,43 @@ export const createImportService = ({
         }
       }
       if (failed > 0) logger.warn(`daily steam import could not start ${failed} imports`);
+    },
+
+    unmatched: (userId: string) => repository.openUnmatched(userId),
+
+    match: async (
+      userId: string,
+      appId: number,
+      gameId: number,
+    ): Promise<'matched' | 'not_found' | 'unknown_game' | 'unavailable'> => {
+      const game = await repository.unmatchedOf(userId, appId);
+      if (game?.state === 'matched' && game.gameId === gameId) return 'matched';
+      if (game === null || game.state !== 'open') return 'not_found';
+      const { games, stale } = await catalog.getGames([gameId]);
+      if (games.length === 0) return stale ? 'unavailable' : 'unknown_game';
+      await writeGames(
+        {
+          userId,
+          importId: null,
+          opKey: `match:${String(appId)}:${String(gameId)}`,
+          addToHeld: true,
+          alongside: (tx) => repository.choose(userId, appId, { state: 'matched', gameId }, tx),
+        },
+        new Map([
+          [
+            gameId,
+            { gameId, playtimeMinutes: game.playtimeMinutes, playedRecently: game.playedRecently },
+          ],
+        ]),
+        null,
+      );
+      return 'matched';
+    },
+
+    ignore: async (userId: string, appId: number): Promise<boolean> => {
+      if ((await repository.unmatchedOf(userId, appId))?.state !== 'open') return false;
+      await repository.choose(userId, appId, { state: 'ignored' });
+      return true;
     },
 
     latest: async (userId: string): Promise<Import | null> => {
