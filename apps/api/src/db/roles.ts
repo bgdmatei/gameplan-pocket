@@ -13,6 +13,7 @@ import type pg from 'pg';
  */
 export const MIGRATOR_ROLE = 'gameplan_migrator';
 export const APP_ROLE = 'gameplan_app';
+export const JOB_SCHEMA = 'pgboss';
 
 type Admin = Pick<pg.Client, 'query' | 'escapeLiteral' | 'escapeIdentifier'>;
 
@@ -79,6 +80,9 @@ export const assertAppRole = async <T>(db: Kysely<T>, name = 'DATABASE_URL'): Pr
   const { rows } = await sql<{ login: string; ddl: boolean }>`
     SELECT session_user AS login,
            has_schema_privilege('public', 'CREATE')
+             OR COALESCE(
+               (SELECT has_schema_privilege(oid, 'CREATE') FROM pg_namespace WHERE nspname = ${JOB_SCHEMA}),
+               false)
              OR (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS ddl
   `.execute(db);
   const login = rows[0]?.login;

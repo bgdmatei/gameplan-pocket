@@ -18,6 +18,22 @@ describe('database roles', () => {
     await expect(sql`DROP TABLE ops`.execute(app)).rejects.toThrow(/must be owner/);
   });
 
+  it('refuses DDL in the job queue schema from the role the API runs as', async () => {
+    await expect(sql`CREATE TABLE pgboss.backdoor (id int)`.execute(app)).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(sql`DROP TABLE pgboss.job`.execute(app)).rejects.toThrow(/must be owner/);
+  });
+
+  it('refuses to start the API when its role can change the job queue schema', async () => {
+    await sql`GRANT CREATE ON SCHEMA pgboss TO gameplan_app`.execute(migrator);
+    try {
+      await expect(assertAppRole(app)).rejects.toThrow(/can change the schema/);
+    } finally {
+      await sql`REVOKE CREATE ON SCHEMA pgboss FROM gameplan_app`.execute(migrator);
+    }
+  });
+
   // Attack: a DATABASE_URL naming the migrator would run the API with DDL
   // rights and no sign of it. Proven by making assertAppRole always pass.
   it('refuses to start the API as any role but gameplan_app', async () => {

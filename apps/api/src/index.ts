@@ -9,6 +9,7 @@ import { createCatalogService } from './catalog/service';
 import { createDb } from './db/client';
 import { assertAppRole } from './db/roles';
 import { loadDotEnv, readEnv } from './env';
+import { createJobQueue } from './jobs/queue';
 import { consoleLogger } from './logger';
 import { createPokeHub } from './sync/events/hub';
 import { createPokeListener } from './sync/events/listener';
@@ -82,7 +83,17 @@ try {
   process.exit(1);
 }
 
-serve({
+const jobs = createJobQueue({ connectionString: env.DATABASE_URL, logger });
+try {
+  await jobs.start();
+} catch (error) {
+  console.error(
+    `The job queue could not start: ${error instanceof Error ? error.message : 'unknown'}.`,
+  );
+  await db.destroy();
+  process.exit(1);
+}
+const server = serve({
   fetch: createApp({
     catalog,
     auth,
@@ -95,3 +106,20 @@ serve({
   port: env.PORT,
 });
 console.warn(`api listening on http://localhost:${env.PORT}`);
+
+const stop = async (): Promise<void> => {
+  server.close();
+  try {
+    await jobs.stop({ graceful: true, timeout: 10_000 });
+    await listener.stop();
+  } catch (error) {
+    console.error(
+      `Shutdown did not finish cleanly: ${error instanceof Error ? error.name : 'unknown'}.`,
+    );
+  } finally {
+    await db.destroy();
+    process.exit(0);
+  }
+};
+process.once('SIGTERM', () => void stop());
+process.once('SIGINT', () => void stop());

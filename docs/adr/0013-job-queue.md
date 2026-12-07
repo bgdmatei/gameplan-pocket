@@ -20,15 +20,16 @@ The API connects as `gameplan_app`, which holds no schema rights and refuses to 
 Option 3.
 
 - **Inside `apps/api`.** The boss starts and stops with the API process. A separate worker process waits until measured contention justifies it (`SPEC-map.md`, ground rules).
-- **The migrator creates pg-boss's schema.** The API starts the boss without letting it migrate, so `gameplan_app` keeps no schema rights. `grantRoles` grants the app role row access to pg-boss's tables and nothing more.
+- **The migrator installs pg-boss's schema** (`pgboss`), as a step of every `migrate` after our numbered migrations: pg-boss's own SQL for its bundled version, installing or upgrading it, under a lock so two migrations can't both run it. It then grants `gameplan_app` row access to pg-boss's tables, and nothing more. The API starts the boss with `migrate: false` (it only checks the schema is current, and refuses to start otherwise) and `reindex: false` (rebuilding indexes needs ownership). The start-up role check refuses an app role that can change `pgboss` as well as `public`.
+- **Queues share pg-boss's one job table.** A queue with `partition: true` creates a table at run time, which the app role can't do: never use it.
 - **Job data holds ids, never content.** A job names a user and an import; it never carries a SteamID, game names or note text, and the boss's logging never prints job data.
 - **Progress lives on our `imports` row**, not in pg-boss's tables, so the phone's polling reads a table we own and pg-boss can be replaced without changing the API.
 
 ## Consequences
 
 - Jobs survive restarts and Render's sleep: a job claimed by a process that died is picked up again once it expires, so every job step must be safe to run twice.
-- pg-boss's tables share the database and its connection pool with sync. Its polling adds a small, steady load.
-- A pg-boss upgrade that changes its schema is a migration of ours, run by the migrator.
+- pg-boss's tables share the database with sync; it holds its own pool of up to 4 connections. Its polling adds a small, steady load.
+- pg-boss is pinned to an exact version, so its schema changes only when we bump it. The next `migrate` upgrades it. An upgrade's concurrent index builds run one by one after its transaction has stamped the new version, so if one fails, `migrate` fails and won't retry it: run the statement by hand (each is `IF NOT EXISTS`; `getMigrationPlans` prints them).
 - On Render's free instance a schedule fires only while the instance is awake; a daily run can come late.
 
 ## Revisit if
