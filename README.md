@@ -63,7 +63,7 @@ cp .env.example .env          # EXPO_PUBLIC_API_KEY = the same CATALOG_API_KEY
 pnpm dev:ios                  # from the repo root: builds the native app and opens the simulator
 ```
 
-The first build takes a few minutes. After that, `pnpm dev` (Metro alone) is enough for JavaScript changes.
+The first build takes a few minutes. After that, `pnpm dev` (Metro alone) is enough for JavaScript changes; a change that adds a native module (as `expo-web-browser` and `react-native-gesture-handler` did, for Steam) needs `pnpm dev:ios` again.
 
 The simulator reaches your Mac as `localhost`. A physical phone needs the Mac's LAN address in `EXPO_PUBLIC_API_URL`.
 

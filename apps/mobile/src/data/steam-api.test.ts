@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSteamApi } from './steam-api';
 
-const api = (respond: (request: Request) => Response, ended: string[] = []) =>
+const api = (respond: (request: Request) => Response | Promise<Response>, ended: string[] = []) =>
   createSteamApi({
     baseUrl: 'https://api.test',
     appVersion: '1.2.3',
@@ -24,8 +24,27 @@ describe('steam api', () => {
     [json(409, { error: 'steam_not_linked' }), 'not_linked'],
     [new Response('bad gateway', { status: 502 }), 'offline'],
     [json(200, { import: { id: 'not-a-uuid' } }), 'failed'],
+    [new Response('404 Not Found', { status: 404 }), 'failed'],
   ])('answer %# reads as %s', async (response, kind) => {
     expect((await api(() => response).startImport()).kind).toBe(kind);
+  });
+
+  it('sends a hide as the contract says, and reads a game gone elsewhere as not_found', async () => {
+    const sent: { url: string; method: string; body: string }[] = [];
+    const result = await api(async (request) => {
+      sent.push({ url: request.url, method: request.method, body: await request.text() });
+      return json(404, { error: 'not_found', stale: false });
+    }).choose(440, { ignore: true });
+    expect({ result, sent }).toEqual({
+      result: { kind: 'not_found' },
+      sent: [
+        {
+          url: 'https://api.test/imports/unmatched/440',
+          method: 'POST',
+          body: '{"ignore":true}',
+        },
+      ],
+    });
   });
 
   it('ends the session when a refreshed token is refused too', async () => {

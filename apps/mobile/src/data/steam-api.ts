@@ -7,7 +7,7 @@ import {
   steamLinkStatusSchema,
   unmatchedResponseSchema,
 } from '@gameplan/contracts';
-import type { Import, SteamLinkStatus, UnmatchedGame } from '@gameplan/contracts';
+import type { Import, SteamLinkStatus, UnmatchedChoice, UnmatchedGame } from '@gameplan/contracts';
 import type { SyncAuth, SyncToken } from './sync-api';
 
 export type SteamResult<T> =
@@ -16,6 +16,7 @@ export type SteamResult<T> =
   | { kind: 'offline' }
   | { kind: 'unavailable' }
   | { kind: 'not_linked' }
+  | { kind: 'not_found' }
   | { kind: 'failed' };
 
 type Failure = Exclude<SteamResult<never>, { kind: 'ok' }>;
@@ -34,7 +35,7 @@ type Schema<T> = {
   safeParse: (value: unknown) => { success: true; data: T } | { success: false };
 };
 
-type Init = { method: 'GET' | 'POST' | 'DELETE' };
+type Init = { method: 'GET' | 'POST' | 'DELETE'; body?: unknown };
 
 const parseJson = (text: string): unknown => {
   try {
@@ -49,6 +50,7 @@ const refusal = (status: number, text: string): Failure => {
   const code = body.success ? body.data.error : null;
   if (code === 'steam_unavailable') return { kind: 'unavailable' };
   if (code === 'steam_not_linked') return { kind: 'not_linked' };
+  if (code === 'not_found') return { kind: 'not_found' };
   if (status >= 500) return { kind: 'offline' };
   return { kind: 'failed' };
 };
@@ -78,7 +80,9 @@ export const createSteamApi = ({
           [HEADERS.appVersion]: appVersion,
           [HEADERS.protocolVersion]: String(PROTOCOL_VERSION),
           Authorization: `Bearer ${accessToken}`,
+          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
       });
       return { status: response.status, text: await response.text() };
     } catch {
@@ -138,6 +142,8 @@ export const createSteamApi = ({
       const found = await expect(call('/imports/latest', { method: 'GET' }, importResponseSchema));
       return found.kind === 'ok' ? { kind: 'ok', value: found.value.import } : found;
     },
+    choose: (appId: number, choice: UnmatchedChoice): Promise<SteamResult<null>> =>
+      call(`/imports/unmatched/${String(appId)}`, { method: 'POST', body: choice }, null),
     unmatched: async (): Promise<SteamResult<readonly UnmatchedGame[]>> => {
       const listed = await expect(
         call('/imports/unmatched', { method: 'GET' }, unmatchedResponseSchema),

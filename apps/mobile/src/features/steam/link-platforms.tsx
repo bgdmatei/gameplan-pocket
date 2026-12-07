@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useFocusEffect } from 'expo-router';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
@@ -70,9 +71,11 @@ export const LinkPlatforms = () => {
     if (loaded !== null) setKnown(loaded);
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   const linked = known?.linked;
   useEffect(() => {
@@ -160,9 +163,16 @@ export const LinkPlatforms = () => {
           )}
         </View>
         {toMatch > 0 ? (
-          <Text style={[type.callout, { color: colors.muted }]}>
-            {toMatch === 1 ? '1 game to match' : `${String(toMatch)} games to match`}
-          </Text>
+          <PressableScale
+            onPress={() => router.push('/steam/unmatched')}
+            accessibilityRole="button"
+            style={styles.toMatch}
+          >
+            <Text style={[type.callout, styles.name, { color: colors.muted }]}>
+              {toMatch === 1 ? '1 game to match' : `${String(toMatch)} games to match`}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </PressableScale>
         ) : null}
         {known.linked ? (
           <View style={styles.actions}>
@@ -195,6 +205,7 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   name: { flex: 1 },
+  toMatch: { flexDirection: 'row', alignItems: 'center', minHeight: minTouchTarget },
   actions: { flexDirection: 'row', gap: space.sm },
   action: { flex: 1 },
   pill: {
