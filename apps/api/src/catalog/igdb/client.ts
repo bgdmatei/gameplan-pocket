@@ -1,14 +1,16 @@
 import type { Game, Genre, Platform } from '@gameplan/domain';
 import type { Logger } from '../../logger';
-import { mapGames, mapGenres, mapPlatforms } from './map';
-import type { Mapped } from './map';
+import { mapGames, mapGenres, mapPlatforms, mapSteamMatches } from './map';
+import type { Mapped, SteamMatch } from './map';
 import {
+  IGDB_MAX_LIMIT,
   gamesByIdQuery,
   genresQuery,
   platformsQuery,
   popularGamesQuery,
   nameContainsQuery,
   searchGamesQuery,
+  steamGamesQuery,
 } from './query';
 import type { IgdbQuery } from './query';
 import type { RateLimitedQueue } from './queue';
@@ -21,6 +23,8 @@ export type IgdbClient = {
   searchGames: (text: string, limit: number) => Promise<Game[]>;
   findGamesByName: (text: string, limit: number) => Promise<Game[]>;
   getGames: (ids: readonly number[]) => Promise<Game[]>;
+  getGamesInBackground: (ids: readonly number[]) => Promise<Game[]>;
+  findSteamGames: (appIds: readonly number[]) => Promise<SteamMatch[]>;
   getGenres: () => Promise<Genre[]>;
   getPlatforms: () => Promise<Platform[]>;
   /** Most-rated games, for capturing the seed fixture. */
@@ -75,11 +79,15 @@ export const createIgdbClient = ({
    * expired early: forget it and try once more, queued again, so the retry
    * counts against the rate limit like any request.
    */
-  const post = async (query: IgdbQuery): Promise<unknown> => {
-    let response = await queue.run(() => send(query));
+  const post = async (
+    query: IgdbQuery,
+    lane: 'search' | 'background' = 'search',
+  ): Promise<unknown> => {
+    const run = lane === 'search' ? queue.run : queue.runInBackground;
+    let response = await run(() => send(query));
     if (response.status === 401) {
       token.invalidate();
-      response = await queue.run(() => send(query));
+      response = await run(() => send(query));
     }
 
     if (response.status === 429) throw new IgdbError('rate-limited');
@@ -102,6 +110,16 @@ export const createIgdbClient = ({
     findGamesByName: async (text, limit) =>
       reportSkipped('games', mapGames(await post(nameContainsQuery(text, limit)))),
     getGames: async (ids) => reportSkipped('games', mapGames(await post(gamesByIdQuery(ids)))),
+    getGamesInBackground: async (ids) =>
+      reportSkipped('games', mapGames(await post(gamesByIdQuery(ids), 'background'))),
+    findSteamGames: async (appIds) => {
+      const matches: SteamMatch[] = [];
+      for (let offset = 0; ; offset += IGDB_MAX_LIMIT) {
+        const page = await post(steamGamesQuery(appIds, offset), 'background');
+        matches.push(...reportSkipped('Steam matches', mapSteamMatches(page)));
+        if (!Array.isArray(page) || page.length < IGDB_MAX_LIMIT) return matches;
+      }
+    },
     getGenres: async () => reportSkipped('genres', mapGenres(await post(genresQuery()))),
     getPlatforms: async () =>
       reportSkipped('platforms', mapPlatforms(await post(platformsQuery()))),

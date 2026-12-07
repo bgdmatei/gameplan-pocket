@@ -85,6 +85,19 @@ export const mapGames = (raw: unknown): Mapped<Game> =>
     return game.success ? game.data : null;
   });
 
+const igdbExternalGameSchema = z.object({
+  uid: z.string().regex(/^[1-9][0-9]{0,14}$/),
+  game: z.number().int().positive(),
+});
+
+export type SteamMatch = { appId: number; gameId: number };
+
+export const mapSteamMatches = (raw: unknown): Mapped<SteamMatch> =>
+  mapEach(raw, (record) => {
+    const parsed = igdbExternalGameSchema.safeParse(record);
+    return parsed.success ? { appId: Number(parsed.data.uid), gameId: parsed.data.game } : null;
+  });
+
 export const mapGenres = (raw: unknown): Mapped<Genre> =>
   mapEach(raw, (record) => {
     const parsed = genreSchema.safeParse(igdbGenreSchema.safeParse(record).data);

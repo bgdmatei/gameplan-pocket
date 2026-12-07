@@ -2,6 +2,9 @@ import type { Game, Genre, Platform } from '@gameplan/domain';
 import { sql } from 'kysely';
 import type { Kysely, Selectable } from 'kysely';
 import type { Database, GamesTable } from '../db/schema';
+import type { SteamMatch } from './igdb/map';
+
+const STEAM = 'steam';
 
 /** How long a remote search result is trusted before IGDB is asked again. */
 const SEARCH_CACHE_TTL = '24 hours';
@@ -118,6 +121,37 @@ export const createCatalogRepository = (db: Kysely<Database>) => ({
       .where('fetched_at', '>', sql<Date>`now() - ${SEARCH_CACHE_TTL}::interval`)
       .executeTakeFirst();
     return row?.game_ids ?? null;
+  },
+
+  getSteamMatches: async (appIds: readonly number[]): Promise<Map<number, number>> => {
+    if (appIds.length === 0) return new Map();
+    const rows = await db
+      .selectFrom('external_ids')
+      .select(['external_id', 'game_id'])
+      .where('source', '=', STEAM)
+      .where('external_id', 'in', appIds.map(String))
+      .execute();
+    return new Map(rows.map((row) => [Number(row.external_id), row.game_id]));
+  },
+
+  saveSteamMatches: async (matches: readonly SteamMatch[]): Promise<void> => {
+    if (matches.length === 0) return;
+    await db
+      .insertInto('external_ids')
+      .values(
+        matches.map(({ appId, gameId }) => ({
+          source: STEAM,
+          external_id: String(appId),
+          game_id: gameId,
+        })),
+      )
+      .onConflict((conflict) =>
+        conflict.columns(['source', 'external_id']).doUpdateSet((eb) => ({
+          game_id: eb.ref('excluded.game_id'),
+          fetched_at: sql`now()`,
+        })),
+      )
+      .execute();
   },
 
   saveSearch: async (query: string, gameIds: readonly number[]): Promise<void> => {

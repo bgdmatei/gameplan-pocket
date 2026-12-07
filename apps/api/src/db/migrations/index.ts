@@ -7,6 +7,7 @@ import { migration005 } from './005-rating-scale';
 import { migration006 } from './006-note-conflicts';
 import { migration007 } from './007-op-base-hlc';
 import { migration008 } from './008-owned-on-steam';
+import { migration009 } from './009-external-ids';
 
 /**
  * Every migration, keyed by a name that sorts in the order they run.
@@ -21,4 +22,5 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '006-note-conflicts': migration006,
   '007-op-base-hlc': migration007,
   '008-owned-on-steam': migration008,
+  '009-external-ids': migration009,
 };

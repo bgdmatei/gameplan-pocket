@@ -31,6 +31,13 @@ export type PlatformsTable = {
   fetched_at: FetchedAt;
 };
 
+export type ExternalIdsTable = {
+  source: string;
+  external_id: string;
+  game_id: number;
+  fetched_at: FetchedAt;
+};
+
 export type SearchCacheTable = {
   /** Normalised query text. */
   query: string;
@@ -200,6 +207,7 @@ export type Database = {
   genres: GenresTable;
   platforms: PlatformsTable;
   search_cache: SearchCacheTable;
+  external_ids: ExternalIdsTable;
   users: UsersTable;
   auth_identities: AuthIdentitiesTable;
   auth_codes: AuthCodesTable;

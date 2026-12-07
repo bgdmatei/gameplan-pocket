@@ -33,6 +33,19 @@ describe('IGDB client', () => {
     expect(tokens).toEqual(['Bearer token-0', 'Bearer token-1']);
   });
 
+  it('pages through Steam matches until a short page', async () => {
+    const page = (from: number, count: number) =>
+      Response.json(
+        Array.from({ length: count }, (_, i) => ({ id: from + i, uid: '292030', game: from + i })),
+      );
+    const { client, tokens } = setup([page(1, 500), page(501, 3)]);
+
+    const matches = await client.findSteamGames([292030]);
+
+    expect(matches).toHaveLength(503);
+    expect(tokens).toHaveLength(2);
+  });
+
   // The service turns every one of these into cached results marked stale.
   it.each([
     { status: 429, failure: 'rate-limited' },

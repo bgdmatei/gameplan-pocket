@@ -2,7 +2,10 @@
  * Every IGDB request body is built here (Apicalypse). Nothing else writes
  * query text, so there is one place to get quoting right.
  */
-export type IgdbQuery = { endpoint: 'games' | 'genres' | 'platforms'; body: string };
+export type IgdbQuery = {
+  endpoint: 'games' | 'genres' | 'platforms' | 'external_games';
+  body: string;
+};
 
 const GAME_FIELDS =
   'name,slug,summary,first_release_date,cover.image_id,genres,platforms,' +
@@ -59,6 +62,26 @@ export const popularGamesQuery = (offset: number, limit: number): IgdbQuery => (
   endpoint: 'games',
   body: `fields ${GAME_FIELDS}; where total_rating_count > 20; sort total_rating_count desc; limit ${limit}; offset ${offset};`,
 });
+
+export const STEAM_SOURCE = 1;
+
+export const STEAM_BATCH = 200;
+
+export const steamGamesQuery = (appIds: readonly number[], offset = 0): IgdbQuery => {
+  if (appIds.length === 0 || appIds.length > STEAM_BATCH) {
+    throw new Error(
+      `Between 1 and ${STEAM_BATCH} Steam app ids per request, got ${appIds.length}.`,
+    );
+  }
+  if (!appIds.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    throw new Error('Steam app ids must be positive integers.');
+  }
+  const uids = appIds.map((id) => `"${String(id)}"`).join(',');
+  return {
+    endpoint: 'external_games',
+    body: `fields uid,game; where external_game_source = ${STEAM_SOURCE} & uid = (${uids}); sort id asc; limit ${IGDB_MAX_LIMIT}; offset ${offset};`,
+  };
+};
 
 export const genresQuery = (): IgdbQuery => ({
   endpoint: 'genres',

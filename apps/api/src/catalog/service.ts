@@ -2,6 +2,7 @@ import type { Game, Genre, Platform } from '@gameplan/domain';
 import type { Logger } from '../logger';
 import { IgdbError } from './igdb/client';
 import type { IgdbClient } from './igdb/client';
+import { IGDB_MAX_LIMIT, STEAM_BATCH } from './igdb/query';
 import { QueueFullError } from './igdb/queue';
 import type { CatalogRepository } from './repository';
 
@@ -21,6 +22,11 @@ const describeFailure = (error: unknown): string => {
   if (error instanceof QueueFullError) return 'queue-full';
   return 'unexpected';
 };
+
+const chunks = <T>(items: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
 
 export type CatalogService = ReturnType<typeof createCatalogService>;
 
@@ -104,6 +110,44 @@ export const createCatalogService = ({
     },
 
     getGames,
+
+    resolveSteamApps: async (appIds: readonly number[]): Promise<Map<number, number>> => {
+      const unique = [...new Set(appIds)].filter((id) => Number.isSafeInteger(id) && id > 0);
+      const resolved = await repository.getSteamMatches(unique);
+      const unknown = unique.filter((appId) => !resolved.has(appId));
+      for (const batch of chunks(unknown, STEAM_BATCH)) {
+        const candidates = new Map<number, Set<number>>();
+        for (const { appId, gameId } of await igdb.findSteamGames(batch)) {
+          candidates.set(appId, (candidates.get(appId) ?? new Set()).add(gameId));
+        }
+        const found = new Map(
+          [...candidates].flatMap(([appId, games]) =>
+            games.size === 1 ? [[appId, [...games][0] ?? 0] as const] : [],
+          ),
+        );
+        const gameIds = [...new Set(found.values())];
+        const outdated = new Set(await repository.getOutdatedIds(gameIds));
+        const cached = new Set(
+          (await repository.getGames(gameIds))
+            .map((game) => game.id)
+            .filter((id) => !outdated.has(id)),
+        );
+        for (const ids of chunks(
+          gameIds.filter((id) => !cached.has(id)),
+          IGDB_MAX_LIMIT,
+        )) {
+          const fetched = await igdb.getGamesInBackground(ids);
+          await repository.upsertGames(fetched);
+          for (const game of fetched) cached.add(game.id);
+        }
+        const matches = [...found]
+          .filter(([, gameId]) => cached.has(gameId))
+          .map(([appId, gameId]) => ({ appId, gameId }));
+        await repository.saveSteamMatches(matches);
+        for (const { appId, gameId } of matches) resolved.set(appId, gameId);
+      }
+      return resolved;
+    },
 
     getGame: async (id: number): Promise<Stale<{ game: Game | null }>> => {
       const { games, stale } = await getGames([id]);
