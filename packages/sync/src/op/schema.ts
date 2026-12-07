@@ -34,6 +34,7 @@ export const SYNCED_FIELDS = {
     favourite: true,
     shelved: true,
     archived: true,
+    ownedOnSteam: true,
     createdAt: true,
   },
   entry_tag: { entryId: true, tag: true },
@@ -88,7 +89,12 @@ const changedFields = <T extends z.ZodObject>(fields: T) =>
       message: 'A set op must name at least one field.',
     });
 
-export const buildOpSchema = <V extends number>(version: V, fieldSchemas: FieldSchemas) => {
+type AnyFieldSchemas = { readonly [E in SyncedEntity]: z.ZodObject };
+
+export const buildOpSchema = <V extends number, F extends AnyFieldSchemas>(
+  version: V,
+  fieldSchemas: F,
+) => {
   const envelope = {
     id: z.uuid(),
     entityId: z.string().min(1),

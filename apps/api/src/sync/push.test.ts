@@ -1,3 +1,4 @@
+import { IMPORT_NODE_ID, entryId, formatHlc } from '@gameplan/sync';
 import { sql } from 'kysely';
 import type { Hono } from 'hono';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -87,6 +88,29 @@ describe('POST /sync/push', () => {
       { user_id: attacker.userId, name: 'Hijacked' },
       { user_id: owner.userId, name: 'Mine' },
     ]);
+  });
+
+  it('refuses a device posing as the Steam import, leaving nothing behind', async () => {
+    const { token, userId } = await kit.account();
+    const id = entryId(1942);
+    const batch = [
+      kit.setOp('library_entry', id, { ownedOnSteam: true }),
+      {
+        ...kit.setOp('library_entry', id, { status: 'completed' }),
+        hlc: formatHlc({ wallMs: t.clock.now(), counter: 0, nodeId: IMPORT_NODE_ID }),
+      },
+    ];
+
+    const result = await kit.push(token, batch);
+
+    expect(result.rejected).toEqual([
+      { index: 0, opId: batch[0]?.id, reason: 'invalid_op' },
+      { index: 1, opId: batch[1]?.id, reason: 'invalid_op' },
+    ]);
+    expect(await loggedSeqs(userId)).toEqual([]);
+    expect(
+      await t.db.selectFrom('library_entries').select('id').where('user_id', '=', userId).execute(),
+    ).toEqual([]);
   });
 
   // A conflict holds note text, keyed by a derived id another account can

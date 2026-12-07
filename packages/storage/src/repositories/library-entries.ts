@@ -77,6 +77,7 @@ export const toRow = (entry: LibraryEntry, { updatedAt, fieldHlc }: SaveOptions)
   favourite: entry.favourite,
   shelved: entry.shelved,
   archived: entry.archived,
+  owned_on_steam: entry.ownedOnSteam === true,
   created_at: entry.createdAt,
   updated_at: updatedAt,
   field_hlc: fieldHlc ?? '{}',
@@ -95,6 +96,7 @@ export type EntryRow = {
   favourite: number;
   shelved: number;
   archived: number;
+  owned_on_steam: number;
   created_at: string;
 };
 
@@ -116,6 +118,7 @@ export const toEntry = (row: EntryRow): LibraryEntry =>
     favourite: row.favourite === 1,
     shelved: row.shelved === 1,
     archived: row.archived === 1,
+    ...(row.owned_on_steam === 1 && { ownedOnSteam: true }),
     createdAt: row.created_at,
   });
 

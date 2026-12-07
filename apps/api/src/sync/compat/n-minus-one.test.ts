@@ -7,11 +7,21 @@ import {
 } from '@gameplan/contracts';
 import { createEntry, createNoteItem } from '@gameplan/domain';
 import { createMigratedNodeAdapter } from '@gameplan/storage/node';
-import { commitLocalCreate, commitLocalEdit, entryId, syncOnce } from '@gameplan/sync';
+import { checkOp } from '@gameplan/sync-server';
+import {
+  IMPORT_NODE_ID,
+  OP_SCHEMA_VERSION,
+  commitLocalCreate,
+  commitLocalEdit,
+  entryId,
+  formatHlc,
+  syncOnce,
+} from '@gameplan/sync';
 import type { SyncApi, SyncEnv } from '@gameplan/sync';
 import type { Hono } from 'hono';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, signIn } from '../../testing/auth';
+import { createSyncRepository } from '../repository';
 import type { TestAuth } from '../../testing/auth';
 import { SERVED_PROTOCOLS } from '../../version-gate';
 import * as pinned from './client-v2.bundle.js';
@@ -190,6 +200,72 @@ describe('an N-1 phone and a current phone on one account', () => {
     expect(
       await current.execute('SELECT rating FROM library_entries WHERE id = ?', [entryId(GAME)]),
     ).toEqual([{ rating: 80 }]);
+  });
+
+  it('keeps a protocol-2 phone syncing with an entry the Steam import marked', async () => {
+    const email = `n-1-steam-${randomUUID()}@example.com`;
+    const session = await signIn(t, email, 'd4d4d4d4d4d4d4d4');
+    const current = await createMigratedNodeAdapter();
+    open.push(current);
+    const env = envOf();
+    const api = currentApi(session.accessToken);
+    await commitLocalCreate(current, env, {
+      entity: 'library_entry',
+      next: createEntry(
+        { id: entryId(GAME), gameId: GAME, status: 'backlog', createdAt: AT },
+        { today: AT.slice(0, 10) },
+      ),
+    });
+    await syncOnce({ adapter: current, env, api });
+
+    t.clock.advance(61_000);
+    const oldSession = await signIn(t, email, 'e5e5e5e5e5e5e5e5');
+    const old = await pinned.createMigratedNodeAdapter();
+    open.push(old);
+    const oldEnv = envOf();
+    const oldApi = pinnedDevice(oldSession.accessToken);
+    await pinned.syncOnce({ adapter: old, env: oldEnv, api: oldApi });
+
+    const imported = checkOp(
+      {
+        id: randomUUID(),
+        entity: 'library_entry',
+        entityId: entryId(GAME),
+        type: 'set',
+        fields: { ownedOnSteam: true, playtimeMinutes: 90 },
+        hlc: formatHlc({ wallMs: t.clock.now(), counter: 0, nodeId: IMPORT_NODE_ID }),
+        schemaVersion: OP_SCHEMA_VERSION,
+      },
+      t.clock.now(),
+      'import',
+    );
+    if (!imported.ok) throw new Error(`The import op was refused: ${imported.reason}`);
+    await createSyncRepository(t.db).push(session.user.id, [imported.op]);
+
+    expect(await pinned.syncOnce({ adapter: old, env: oldEnv, api: oldApi })).toMatchObject({
+      pulled: 1,
+      rejected: 0,
+    });
+    expect(
+      await old.execute('SELECT playtime_minutes FROM library_entries WHERE id = ?', [
+        entryId(GAME),
+      ]),
+    ).toEqual([{ playtime_minutes: 90 }]);
+    const fresh = await pinned.createMigratedNodeAdapter();
+    open.push(fresh);
+    await pinned.syncOnce({ adapter: fresh, env: envOf(), api: oldApi });
+    expect(
+      await fresh.execute('SELECT playtime_minutes FROM library_entries WHERE id = ?', [
+        entryId(GAME),
+      ]),
+    ).toEqual([{ playtime_minutes: 90 }]);
+
+    await syncOnce({ adapter: current, env, api });
+    expect(
+      await current.execute('SELECT owned_on_steam FROM library_entries WHERE id = ?', [
+        entryId(GAME),
+      ]),
+    ).toEqual([{ owned_on_steam: 1 }]);
   });
 
   it('tells a protocol-1 phone to update', async () => {

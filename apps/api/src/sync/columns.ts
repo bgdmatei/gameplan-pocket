@@ -35,6 +35,7 @@ export const ENTITY_TABLES: { readonly [E in ServerEntity]: EntityTable<E> } = {
       favourite: 'favourite',
       shelved: 'shelved',
       archived: 'archived',
+      ownedOnSteam: 'owned_on_steam',
       createdAt: 'created_at',
     },
     json: new Set(['progress']),

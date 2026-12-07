@@ -1,7 +1,7 @@
 import { migrate } from '@gameplan/db-schema';
 import { createEntry } from '@gameplan/domain';
 import { listOpenConflicts } from '../repositories/note-conflicts';
-import { SYNCED_ROWS } from '../repositories/synced-rows';
+import { SYNCED_ROWS, readSyncedRow } from '../repositories/synced-rows';
 import { writeRows } from '../repositories/write';
 import { assertEqual } from './assert';
 import type { AdapterCase } from './cases';
@@ -65,6 +65,34 @@ export const schemaCases: readonly AdapterCase[] = [
       );
 
       assertEqual(await listOpenConflicts(adapter, 'note-1'), [conflict], 'open conflicts');
+    },
+  },
+  {
+    name: 'keeps an entry owned on Steam, and reads one never imported as not owned',
+    run: async (adapter) => {
+      await migrate(adapter);
+      const createdAt = '2026-12-07T10:00:00.000Z';
+      const entry = (id: string, gameId: number) =>
+        createEntry({ id, gameId, status: 'backlog', createdAt }, { today: '2026-12-07' });
+      const codec = SYNCED_ROWS.library_entries;
+      const meta = { fieldHlc: '{}', deleted: false, now: createdAt };
+      await adapter.transaction((tx) =>
+        writeRows(tx, {
+          rows: [
+            {
+              table: codec.table,
+              row: codec.toRow({ ...entry('steam', 1942), ownedOnSteam: true }, meta),
+            },
+            { table: codec.table, row: codec.toRow(entry('manual', 1020), meta) },
+          ],
+        }),
+      );
+
+      const owned = await adapter.transaction(async (tx) => [
+        (await readSyncedRow(tx, codec, 'steam'))?.value.ownedOnSteam,
+        (await readSyncedRow(tx, codec, 'manual'))?.value.ownedOnSteam,
+      ]);
+      assertEqual(owned, [true, undefined], 'owned on Steam');
     },
   },
 ];

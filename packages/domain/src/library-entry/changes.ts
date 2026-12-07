@@ -19,8 +19,10 @@ const IDENTITY_FIELDS = { id: true, gameId: true, createdAt: true } as const;
  */
 const DERIVED_FIELDS = { startedOn: true, finishedOn: true } as const;
 
+const IMPORT_FIELDS = { ownedOnSteam: true } as const;
+
 export const entryPatchSchema = libraryEntrySchema
-  .omit({ ...IDENTITY_FIELDS, ...DERIVED_FIELDS })
+  .omit({ ...IDENTITY_FIELDS, ...DERIVED_FIELDS, ...IMPORT_FIELDS })
   .partial()
   .strict();
 

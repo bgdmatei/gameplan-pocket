@@ -10,6 +10,7 @@ export {
 } from './clock/hlc';
 export type { Hlc } from './clock/hlc';
 export { entryId, newId, newNodeId, tagId } from './ids';
+export { IMPORT_NODE_ID } from './import/node';
 export type { RandomBytes } from './ids';
 export {
   OP_SCHEMA_VERSION,

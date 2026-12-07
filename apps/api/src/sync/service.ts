@@ -42,7 +42,7 @@ export const createSyncService = ({
     const rejected: PushResponse['rejected'] = [];
 
     raw.forEach((candidate, index) => {
-      const result = checkOp(candidate, nowMs);
+      const result = checkOp(candidate, nowMs, 'device');
       if (result.ok) valid.push(result.op);
       else
         rejected.push({ index, reason: result.reason, ...(result.opId && { opId: result.opId }) });

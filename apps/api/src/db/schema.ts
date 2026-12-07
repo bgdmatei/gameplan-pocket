@@ -162,7 +162,10 @@ export type LibraryEntriesTable = MaterialisedRow &
     shelved: boolean;
     archived: boolean;
     created_at: string;
-  }> & { progress: MaybeJson };
+  }> & {
+    progress: MaybeJson;
+    owned_on_steam: ColumnType<boolean, boolean | undefined, boolean>;
+  };
 
 export type EntryTagsTable = MaterialisedRow & Nullable<{ entry_id: string; tag: string }>;
 

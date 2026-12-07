@@ -1,4 +1,4 @@
-import { SYNCED_ENTITIES, SYNCED_FIELDS, formatHlc } from '@gameplan/sync';
+import { IMPORT_NODE_ID, SYNCED_ENTITIES, SYNCED_FIELDS, formatHlc } from '@gameplan/sync';
 import { describe, expect, it } from 'vitest';
 import { checkOp } from './check';
 
@@ -6,6 +6,7 @@ const NOW = Date.UTC(2026, 10, 10);
 const clockAt = (wallMs: number) => formatHlc({ wallMs, counter: 0, nodeId: '3f9a2c1b7d4e8f60' });
 
 const LONG_ID = 'x'.repeat(65);
+const IMPORT_CLOCK = formatHlc({ wallMs: NOW, counter: 0, nodeId: IMPORT_NODE_ID });
 
 const op = (overrides: Record<string, unknown> = {}) => ({
   id: '01890a5d-ac96-774b-bcce-b302099a8057',
@@ -35,15 +36,29 @@ const conflict = (fields: Record<string, unknown> = {}) =>
 
 describe('checkOp', () => {
   it('lets a well-formed op in', () => {
-    expect(checkOp(op(), NOW)).toEqual({ ok: true, op: op() });
-    expect(checkOp(conflict(), NOW)).toEqual({ ok: true, op: conflict() });
+    expect(checkOp(op(), NOW, 'device')).toEqual({ ok: true, op: op() });
+    expect(checkOp(conflict(), NOW, 'device')).toEqual({ ok: true, op: conflict() });
     const longest = op({ entity: 'note_item', fields: { entryId: 'x'.repeat(64) } });
-    expect(checkOp(longest, NOW)).toEqual({ ok: true, op: longest });
+    expect(checkOp(longest, NOW, 'device')).toEqual({ ok: true, op: longest });
+  });
+
+  it('lets the import set ownedOnSteam under its own node id', () => {
+    const imported = op({ fields: { ownedOnSteam: true }, hlc: IMPORT_CLOCK });
+    expect(checkOp(imported, NOW, 'import')).toEqual({ ok: true, op: imported });
+  });
+
+  it("refuses an import op under a device's node id", () => {
+    const disguised = op({ fields: { ownedOnSteam: true } });
+    expect(checkOp(disguised, NOW, 'import')).toEqual({
+      ok: false,
+      reason: 'invalid_op',
+      opId: op().id,
+    });
   });
 
   it("lets an older app's op in at the current version", () => {
     expect(
-      checkOp(op({ schemaVersion: 1, fields: { rating: 7, status: 'playing' } }), NOW),
+      checkOp(op({ schemaVersion: 1, fields: { rating: 7, status: 'playing' } }), NOW, 'device'),
     ).toEqual({
       ok: true,
       op: op({ fields: { rating: 70, status: 'playing' } }),
@@ -59,6 +74,16 @@ describe('checkOp', () => {
       reason: 'invalid_op',
     },
     { label: 'an unknown entity', raw: op({ entity: 'users' }), reason: 'invalid_op' },
+    {
+      label: 'a device setting ownedOnSteam, which only the import writes',
+      raw: op({ fields: { status: 'playing', ownedOnSteam: true } }),
+      reason: 'invalid_op',
+    },
+    {
+      label: "a device op stamped with the import's node id",
+      raw: op({ hlc: IMPORT_CLOCK }),
+      reason: 'invalid_op',
+    },
     { label: 'an over-long row id', raw: op({ entityId: 'x'.repeat(65) }), reason: 'invalid_op' },
     {
       label: 'a NUL character, which Postgres cannot store',
@@ -124,13 +149,13 @@ describe('checkOp', () => {
       reason: 'clock_ahead',
     },
   ])('refuses $label, naming the op', ({ raw, reason }) => {
-    expect(checkOp(raw, NOW)).toEqual({ ok: false, reason, opId: op().id });
+    expect(checkOp(raw, NOW, 'device')).toEqual({ ok: false, reason, opId: op().id });
   });
 
   it('caps every field that takes a string, other than free text', () => {
     const uncapped = SYNCED_ENTITIES.flatMap((entity) =>
       Object.keys(SYNCED_FIELDS[entity])
-        .filter((field) => checkOp(op({ entity, fields: { [field]: LONG_ID } }), NOW).ok)
+        .filter((field) => checkOp(op({ entity, fields: { [field]: LONG_ID } }), NOW, 'device').ok)
         .map((field) => `${entity}.${field}`),
     );
     expect(uncapped).toEqual([
@@ -146,10 +171,14 @@ describe('checkOp', () => {
   // backslash-u0000 typed in a note was refused too.
   it('lets in text that only looks like an escape, and whole emoji', () => {
     const fine = op({ entity: 'list', fields: { name: 'use \\u0000 to end 🎮' } });
-    expect(checkOp(fine, NOW)).toEqual({ ok: true, op: fine });
+    expect(checkOp(fine, NOW, 'device')).toEqual({ ok: true, op: fine });
   });
 
   it('refuses something that is not an op without inventing an id for it', () => {
-    expect(checkOp({ id: 42 }, NOW)).toEqual({ ok: false, reason: 'invalid_op', opId: undefined });
+    expect(checkOp({ id: 42 }, NOW, 'device')).toEqual({
+      ok: false,
+      reason: 'invalid_op',
+      opId: undefined,
+    });
   });
 });
