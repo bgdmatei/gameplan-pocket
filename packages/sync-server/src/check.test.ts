@@ -1,9 +1,11 @@
-import { formatHlc } from '@gameplan/sync';
+import { SYNCED_ENTITIES, SYNCED_FIELDS, formatHlc } from '@gameplan/sync';
 import { describe, expect, it } from 'vitest';
 import { checkOp } from './check';
 
 const NOW = Date.UTC(2026, 10, 10);
 const clockAt = (wallMs: number) => formatHlc({ wallMs, counter: 0, nodeId: '3f9a2c1b7d4e8f60' });
+
+const LONG_ID = 'x'.repeat(65);
 
 const op = (overrides: Record<string, unknown> = {}) => ({
   id: '01890a5d-ac96-774b-bcce-b302099a8057',
@@ -35,6 +37,8 @@ describe('checkOp', () => {
   it('lets a well-formed op in', () => {
     expect(checkOp(op(), NOW)).toEqual({ ok: true, op: op() });
     expect(checkOp(conflict(), NOW)).toEqual({ ok: true, op: conflict() });
+    const longest = op({ entity: 'note_item', fields: { entryId: 'x'.repeat(64) } });
+    expect(checkOp(longest, NOW)).toEqual({ ok: true, op: longest });
   });
 
   it("lets an older app's op in at the current version", () => {
@@ -97,6 +101,18 @@ describe('checkOp', () => {
       { label: 'conflict text over the note limit', fields: { text: 'x'.repeat(5_001) } },
       { label: 'conflict text with a NUL', fields: { text: 'a\u0000b' } },
     ].map(({ label, fields }) => ({ label, raw: conflict(fields), reason: 'invalid_op' })),
+    ...[
+      { entity: 'entry_tag', fields: { entryId: LONG_ID } },
+      { entity: 'note_item', fields: { entryId: LONG_ID } },
+      { entity: 'note_conflict', fields: { noteItemId: LONG_ID } },
+      { entity: 'note_conflict', fields: { fromNodeId: LONG_ID } },
+      { entity: 'note_conflict', fields: { hlc: LONG_ID } },
+      { entity: 'list_item', fields: { listId: LONG_ID } },
+    ].map(({ entity, fields }) => ({
+      label: `an over-long ${Object.keys(fields).join()} on ${entity}`,
+      raw: op({ entity, fields }),
+      reason: 'invalid_op',
+    })),
     {
       label: 'a note text built on a base no older than itself',
       raw: op({ entity: 'note_item', fields: { text: 'Lever' }, baseHlc: clockAt(NOW + 1) }),
@@ -109,6 +125,21 @@ describe('checkOp', () => {
     },
   ])('refuses $label, naming the op', ({ raw, reason }) => {
     expect(checkOp(raw, NOW)).toEqual({ ok: false, reason, opId: op().id });
+  });
+
+  it('caps every field that takes a string, other than free text', () => {
+    const uncapped = SYNCED_ENTITIES.flatMap((entity) =>
+      Object.keys(SYNCED_FIELDS[entity])
+        .filter((field) => checkOp(op({ entity, fields: { [field]: LONG_ID } }), NOW).ok)
+        .map((field) => `${entity}.${field}`),
+    );
+    expect(uncapped).toEqual([
+      'note_item.text',
+      'note_item.location',
+      'note_conflict.text',
+      'list.name',
+      'list.description',
+    ]);
   });
 
   // Review finding: the first NUL check searched the op's JSON, so a literal
