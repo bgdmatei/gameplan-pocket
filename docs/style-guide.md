@@ -68,6 +68,8 @@ The rules that go with them:
 - **`KeyboardDismiss`:** hides the keyboard on a tap outside the field, never on a drag or scroll.
 - **`ConflictMarker`:** a note changed on two devices at once: the notes icon with an exclamation mark on the gold `accentFill` badge. On grid covers it takes the open-note count's place; on Now Playing cards it sits at the top right. A conflicted note's card in the notes list shows an `accent` alert icon at the top right instead.
 - **`ConflictDrawer`** (`features/notes/`): a frosted panel floating over the bottom of the note screen, inset `lg` from the sides and above the home indicator, all corners `radius.sheet`, with a `panelShadow` cast upward. A `danger` alert icon and message head it; the other device's version sits below, its box as tall as the text (never under three lines when it has them), and the drawer's top never rises above the middle of the screen: past that, the box scrolls (on the device whose text lost, the stored sides swap, so the form shows this device's own text; unsaved typing is never replaced). A save that creates a conflict stays on the note so the drawer opens at once. If another device resolves it while the drawer is up, the drawer closes and an untouched form shows the resolved text. Keep current and Keep other are plain pills with an icon (`surface` with a `line` border, not frosted: one blur per region); Keep both, the only choice that loses nothing, is the full-width gold button. Each choice ends in a `success` toast named by the button pressed: "Current changes saved.", "Incoming changes saved.", "Notes merged." No swipe or tap closes it, and the form above ignores touches until a choice.
+- **Link platforms** (`features/steam/`, 2026-12-07): an Account group below Sync, shown only once the server says whether Steam is linked (loading, offline or Steam off on the server: no group). A soft card per platform: the Ionicons logo and name, then plain pills (`raised` with a `line` border). Unlinked: Connect. Linked: "N games to match" in `muted` when there are any, then Sync and Disconnect side by side; Disconnect confirms with a system alert ("Your games stay in your library."). Toasts: "Steam connected. Importing your library." (`success`), "Importing your Steam library." (Sync), and `problem` toasts when linking fails, the Steam account belongs to another account, or Sync or Disconnect gets no answer ("Steam didn’t answer. Try again."). A Sync that finds Steam unlinked elsewhere just turns the card back to Connect.
+- **`SteamDrawer`:** Connect's bottom drawer, built like `ConflictDrawer` (frosted, floating, `radius.sheet`) inside a transparent modal that slides up; a tap above it closes it, except while the login is open. A serif "Log in with Steam", "Sync your library with Steam" in `muted`, and the gold Log in with Steam button, which opens Steam's login in an auth session returning to `gameplan://steam`.
 - **One icon family:** `@expo/vector-icons/Ionicons`. Never use text glyphs as icons.
 
 ## Screens
@@ -109,7 +111,7 @@ app/
   account            push; theme switch in the header
   debug/*            push (ships until EAS)
 sheets: Now Playing "See all" (Sheet + FlashList)
-deep links: mobile:///game/:id, /game/:id/notes, /note/:id, /archive
+deep links: gameplan:///game/:id, /game/:id/notes, /note/:id, /archive
 android back: default pop; note/new confirms discard (usePreventRemove)
 max taps to any core screen: 3 (Library → game → Notes → note)
 ```

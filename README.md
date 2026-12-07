@@ -53,6 +53,7 @@ In `apps/api/.env`:
 - `CATALOG_API_KEY`: any long random string (`openssl rand -hex 24`). The app sends it with every catalog request.
 - `JWT_SECRET` and `CODE_SECRET`: `openssl rand -hex 32` each.
 - Leave `EMAIL_TRANSPORT=console`: sign-in codes are printed in the API's terminal instead of emailed.
+- Optional, for Steam import: `STEAM_API_KEY` (steamcommunity.com/dev/apikey) and `PUBLIC_URL=http://localhost:3000`, so Log in with Steam returns to this API. Without both, Steam is off and Account shows no Link platforms group.
 
 ### 3. Start the app
 
