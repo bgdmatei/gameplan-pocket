@@ -10,6 +10,7 @@ import {
   listNowPlaying,
 } from '@gameplan/storage';
 import type { ShelfGame } from '@gameplan/storage';
+import { IMPORT_NODE_ID } from '@gameplan/sync';
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -48,7 +49,11 @@ export const NowPlayingShelf = () => {
   const toast = useToast();
   const [showingAll, setShowingAll] = useState(false);
   const { width } = useWindowDimensions();
-  const playing = useQuery(listNowPlaying, LIBRARY_ENTRY_TABLES, []);
+  const playing = useQuery(
+    (adapter) => listNowPlaying(adapter, IMPORT_NODE_ID),
+    LIBRARY_ENTRY_TABLES,
+    [],
+  );
   const reference = useQuery(getReference, CATALOG_TABLES, []);
   const conflicts = useQuery(listGamesWithOpenConflicts, NOTE_CONFLICT_TABLES, []);
   const conflicted = new Set(conflicts.status === 'ready' ? conflicts.data : []);

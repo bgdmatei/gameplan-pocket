@@ -1,5 +1,11 @@
 import { migrate } from '@gameplan/db-schema';
 import { createEntry } from '@gameplan/domain';
+import {
+  hasSteamGames,
+  isUnsortedImport,
+  listLibraryGrid,
+  listNowPlaying,
+} from '../repositories/library-entries';
 import { listOpenConflicts } from '../repositories/note-conflicts';
 import { SYNCED_ROWS, readSyncedRow } from '../repositories/synced-rows';
 import { writeRows } from '../repositories/write';
@@ -93,6 +99,81 @@ export const schemaCases: readonly AdapterCase[] = [
         (await readSyncedRow(tx, codec, 'manual'))?.value.ownedOnSteam,
       ]);
       assertEqual(owned, [true, undefined], 'owned on Steam');
+    },
+  },
+  {
+    name: 'lists every Steam game under Steam, and in a status only once a device set it',
+    run: async (adapter) => {
+      await migrate(adapter);
+      const createdAt = '2026-12-07T10:00:00.000Z';
+      const importNode = '0000000000000001';
+      const byImport = JSON.stringify({ status: `000000000000000:0000:${importNode}` });
+      const byDevice = JSON.stringify({ status: '001765100000000:0000:a1b2c3d4e5f60718' });
+      const codec = SYNCED_ROWS.library_entries;
+      const games = [
+        [1, 'Imported, unsorted', 'backlog', true, byImport],
+        [2, 'Imported, playing', 'playing', true, byImport],
+        [3, 'Imported, sorted', 'backlog', true, byDevice],
+        [4, 'Added by hand', 'backlog', true, '{}'],
+        [5, 'Not on Steam', 'backlog', false, '{}'],
+      ] as const;
+      for (const [id, name] of games) {
+        await adapter.execute(
+          'INSERT INTO games (id, name, slug, fetched_at) VALUES (?, ?, ?, ?)',
+          [id, name, `game-${String(id)}`, createdAt],
+        );
+      }
+      assertEqual(await hasSteamGames(adapter), false, 'before the import');
+      await adapter.transaction((tx) =>
+        writeRows(tx, {
+          rows: games.map(([id, , status, owned, fieldHlc]) => ({
+            table: codec.table,
+            row: codec.toRow(
+              {
+                ...createEntry(
+                  { id: `entry-${String(id)}`, gameId: id, status, createdAt },
+                  { today: '2026-12-07' },
+                ),
+                ...(owned && { ownedOnSteam: true }),
+              },
+              { fieldHlc, deleted: false, now: createdAt },
+            ),
+          })),
+        }),
+      );
+
+      const names = async (options: { status?: 'backlog'; ownedOnSteam?: boolean }) =>
+        (
+          await listLibraryGrid(adapter, {
+            ...options,
+            ...(options.ownedOnSteam === undefined && { hideUnsortedFrom: importNode }),
+            sort: 'name',
+          })
+        ).rows.map((row) => row.name);
+      assertEqual(
+        await names({ ownedOnSteam: true }),
+        ['Added by hand', 'Imported, playing', 'Imported, sorted', 'Imported, unsorted'],
+        'Steam',
+      );
+      assertEqual(
+        await names({ status: 'backlog' }),
+        ['Added by hand', 'Imported, sorted', 'Not on Steam'],
+        'Backlog',
+      );
+      assertEqual(
+        (await listNowPlaying(adapter, importNode)).map((game) => game.name),
+        [],
+        'Now Playing',
+      );
+      assertEqual(await hasSteamGames(adapter), true, 'after the import');
+      assertEqual(
+        [
+          await isUnsortedImport(adapter, 'entry-1', importNode),
+          await isUnsortedImport(adapter, 'entry-3', importNode),
+        ],
+        [true, false],
+        'unsorted, by entry',
+      );
     },
   },
 ];

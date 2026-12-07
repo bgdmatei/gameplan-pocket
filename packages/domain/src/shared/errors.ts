@@ -4,7 +4,8 @@ import type { EntryStatus } from '../library-entry/status';
 export type DomainError =
   | { code: 'invalid_transition'; from: EntryStatus; to: EntryStatus }
   | { code: 'invalid_field'; field: string; message: string }
-  | { code: 'platform_not_available'; platformId: number };
+  | { code: 'platform_not_available'; platformId: number }
+  | { code: 'owned_not_wishlist' };
 
 const describe = (error: DomainError): string => {
   switch (error.code) {
@@ -14,6 +15,8 @@ const describe = (error: DomainError): string => {
       return `${error.field}: ${error.message}`;
     case 'platform_not_available':
       return `Platform ${error.platformId} is not one of the game's platforms.`;
+    case 'owned_not_wishlist':
+      return 'You own this game on Steam, so it can’t go on the wishlist.';
   }
 };
 

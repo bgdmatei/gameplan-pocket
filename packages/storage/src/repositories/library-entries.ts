@@ -27,9 +27,14 @@ export type LibrarySort = 'recent' | 'released' | 'name' | 'rating' | 'playtime'
 
 export type SortDirection = 'asc' | 'desc';
 
+const unsortedImport = (alias: string): string =>
+  `(${alias}.owned_on_steam = 1 AND substr(COALESCE(json_extract(${alias}.field_hlc, '$.status'), ''), -17) = ':' || ?)`;
+
 export type ListLibraryOptions = {
   status?: EntryStatus;
   favourite?: boolean;
+  ownedOnSteam?: boolean;
+  hideUnsortedFrom?: string;
   /** `true` lists the Archive; the library shows only games not archived. */
   archived?: boolean;
   tag?: string;
@@ -243,6 +248,8 @@ export const listLibraryGrid = async (
   const {
     status,
     favourite,
+    ownedOnSteam,
+    hideUnsortedFrom,
     archived = false,
     tag,
     genreId,
@@ -268,6 +275,14 @@ export const listLibraryGrid = async (
   if (favourite !== undefined) {
     conditions.push('e.favourite = ?');
     params.push(favourite);
+  }
+  if (ownedOnSteam !== undefined) {
+    conditions.push('e.owned_on_steam = ?');
+    params.push(ownedOnSteam);
+  }
+  if (hideUnsortedFrom !== undefined) {
+    conditions.push(`NOT ${unsortedImport('e')}`);
+    params.push(hideUnsortedFrom);
   }
   if (tag !== undefined) {
     conditions.push(
@@ -332,6 +347,29 @@ const sortValueOf = (
   }
 };
 
+export const hasSteamGames = async (adapter: StorageAdapter): Promise<boolean> => {
+  const rows = await adapter.execute<{ found: number }>(
+    `SELECT EXISTS (
+      SELECT 1 FROM library_entries WHERE deleted = 0 AND archived = 0 AND owned_on_steam = 1
+    ) AS found`,
+  );
+  return rows[0]?.found === 1;
+};
+
+export const isUnsortedImport = async (
+  adapter: StorageAdapter,
+  entryId: string,
+  importNodeId: string,
+): Promise<boolean> => {
+  const rows = await adapter.execute<{ found: number }>(
+    `SELECT EXISTS (
+      SELECT 1 FROM library_entries e WHERE e.id = ? AND ${unsortedImport('e')}
+    ) AS found`,
+    [entryId, importNodeId],
+  );
+  return rows[0]?.found === 1;
+};
+
 export const getLibraryEntry = async (
   adapter: StorageAdapter,
   id: string,
@@ -388,7 +426,10 @@ export type ShelfGame = Pick<LibraryEntry, 'id' | 'gameId' | 'platformId'> &
  * started first, then by name. The shelf shows the first `SHELF_SIZE` and a
  * sheet the rest (spec decision 20). Few enough to read whole.
  */
-export const listNowPlaying = async (adapter: StorageAdapter): Promise<ShelfGame[]> => {
+export const listNowPlaying = async (
+  adapter: StorageAdapter,
+  importNodeId: string,
+): Promise<ShelfGame[]> => {
   const rows = await adapter.execute<{
     id: string;
     game_id: number;
@@ -401,7 +442,9 @@ export const listNowPlaying = async (adapter: StorageAdapter): Promise<ShelfGame
      FROM library_entries e
      JOIN games g ON g.id = e.game_id
      WHERE e.deleted = 0 AND e.archived = 0 AND e.status = 'playing'
+       AND NOT ${unsortedImport('e')}
      ORDER BY e.started_on IS NULL, e.started_on DESC, g.name, e.id`,
+    [importNodeId],
   );
   return rows.map((row) => ({
     id: row.id,

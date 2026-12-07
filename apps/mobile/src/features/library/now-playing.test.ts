@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import type { Game } from '@gameplan/domain';
 import { countPendingOps, listLibraryGrid, listNowPlaying, upsertGames } from '@gameplan/storage';
 import { createMigratedNodeAdapter } from '@gameplan/storage/node';
-import { entryId } from '@gameplan/sync';
+import { IMPORT_NODE_ID, entryId } from '@gameplan/sync';
 import type { SyncEnv } from '@gameplan/sync';
 import { describe, expect, it } from 'vitest';
 import { addGame } from './add-game';
@@ -39,7 +39,8 @@ describe('Now Playing', () => {
     await addGame(adapter, env, { gameId: 3, status: 'backlog', today: '2026-09-25' });
     await addGame(adapter, env, { gameId: 4, status: 'playing', today: '2026-09-10' });
 
-    const shelf = async () => (await listNowPlaying(adapter)).map((row) => row.gameId);
+    const shelf = async () =>
+      (await listNowPlaying(adapter, IMPORT_NODE_ID)).map((row) => row.gameId);
     const paused = async () =>
       (await listLibraryGrid(adapter, { status: 'paused', limit: 50 })).rows.map(
         (row) => row.gameId,

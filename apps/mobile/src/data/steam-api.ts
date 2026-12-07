@@ -134,6 +134,10 @@ export const createSteamApi = ({
       );
       return started.kind === 'ok' ? { kind: 'ok', value: started.value.import } : started;
     },
+    latest: async (): Promise<SteamResult<Import | null>> => {
+      const found = await expect(call('/imports/latest', { method: 'GET' }, importResponseSchema));
+      return found.kind === 'ok' ? { kind: 'ok', value: found.value.import } : found;
+    },
     unmatched: async (): Promise<SteamResult<readonly UnmatchedGame[]>> => {
       const listed = await expect(
         call('/imports/unmatched', { method: 'GET' }, unmatchedResponseSchema),

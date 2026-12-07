@@ -14,6 +14,8 @@ export {
   getLibraryEntryByGame,
   SHELF_SIZE,
   listGenresInLibrary,
+  hasSteamGames,
+  isUnsortedImport,
   listLibraryGrid,
   listNowPlaying,
 } from './repositories/library-entries';

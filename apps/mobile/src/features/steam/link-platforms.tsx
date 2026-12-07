@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
+import { useDatabase } from '@/data/database';
 import { PressableScale } from '@/ui/components/pressable-scale';
 import { useToast } from '@/ui/components/toast';
 import { disabledOpacity, minTouchTarget, radius, space, type } from '@/ui/theme';
@@ -9,6 +10,7 @@ import { useTheme } from '@/ui/use-theme';
 import { linkSteam } from './link-steam';
 import type { AuthSessionResult, LinkOutcome } from './link-steam';
 import { steamApi } from './steam-client';
+import { rememberSteamLink } from './steam-link-state';
 import { SteamDrawer } from './steam-drawer';
 
 type Known = { linked: false } | { linked: true; toMatch: number };
@@ -57,6 +59,7 @@ const Pill = ({ label, disabled, onPress }: PillProps) => {
 export const LinkPlatforms = () => {
   const { colors } = useTheme();
   const toast = useToast();
+  const adapter = useDatabase();
   const [known, setKnown] = useState<Known | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -70,6 +73,12 @@ export const LinkPlatforms = () => {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const linked = known?.linked;
+  useEffect(() => {
+    if (linked === undefined) return;
+    rememberSteamLink(adapter, linked).catch(() => undefined);
+  }, [adapter, linked]);
 
   const logIn = async (): Promise<void> => {
     setLinking(true);

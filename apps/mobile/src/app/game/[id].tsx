@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { DomainValidationError, ENTRY_STATUSES } from '@gameplan/domain';
 import type { EntryStatus } from '@gameplan/domain';
 import { useLocalSearchParams } from 'expo-router';
@@ -171,6 +172,12 @@ const GameScreen = () => {
             >
               {game.name}
             </Text>
+            {entry?.ownedOnSteam === true ? (
+              <View style={styles.owned}>
+                <Ionicons name="logo-steam" size={16} color={colors.muted} />
+                <Text style={[type.subhead, { color: colors.muted }]}>Owned on Steam</Text>
+              </View>
+            ) : null}
           </View>
 
           {libraryFailed !== null ? (
@@ -284,6 +291,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: space.lg, gap: space.lg },
   heading: { alignItems: 'center', gap: space.xs },
   centred: { textAlign: 'center' },
+  owned: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   // Docked at the foot of the screen, the page scrolling under it.
   bar: {
     position: 'absolute',

@@ -35,6 +35,7 @@ Option 3. The door refuses a device op whose clock carries the import node id, s
 - **Known limit:** when a device's offline add of a game wins over the import's create, the device's playtime wins too, and Steam's minutes up to that import are never added (later increases are).
 - **Known limit (owner's choice, 2026-12-07):** a user who already typed their Steam playtime into the app gets it counted twice by the first import, because Steam's playtime is added, not compared. They can correct it once; later imports add only increases.
 - A device's playtime edit not yet pushed when an import writes races it like any concurrent edit: the later clock wins. If the device's is later, that import's increase is lost; if the import's is later, the typed value is (revised 2026-12-07, #76).
+- The status clock also tells the phone which imported games the user hasn't sorted yet: owned on Steam, status clock from the import node. The Library's status chips and Now Playing shelf leave those out (the Steam chip lists every owned game), and picking a status (even the same one) writes a device clock that sorts the game (2026-12-07, #83).
 - The reserved node id must never be issued to a device; a device's random one matching it is a 1 in 2^64 chance.
 
 ## Revisit if

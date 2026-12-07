@@ -69,6 +69,21 @@ describe('applyEntryChange', () => {
     ]);
   });
 
+  it.each([
+    ['backlog', 'paused', false, [{ code: 'invalid_transition', from: 'backlog', to: 'paused' }]],
+    ['backlog', 'paused', true, []],
+    ['playing', 'wishlist', true, [{ code: 'owned_not_wishlist' }]],
+    ['backlog', 'wishlist', false, [{ code: 'owned_not_wishlist' }]],
+  ] as const)(
+    'an entry owned on Steam, %s to %s, placing %s: refused for %j',
+    (from, to, placing, errors) => {
+      const owned: LibraryEntry = { ...base, status: from, ownedOnSteam: true };
+      const write = () => applyEntryChange(owned, { status: to }, { ...ctx, placing });
+      if (errors.length === 0) expect(write().next.status).toBe(to);
+      else expect(rejectionOf(write)).toEqual(errors);
+    },
+  );
+
   it('collects every reason, so a screen can show them at once', () => {
     const wishlisted = { ...base, status: 'wishlist' } as LibraryEntry;
 

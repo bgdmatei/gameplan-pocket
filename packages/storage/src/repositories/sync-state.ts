@@ -33,6 +33,7 @@ export type SyncState = {
   /** True once the server's snapshot has been applied (migration 007). */
   bootstrapped: boolean;
   resync: boolean;
+  steamLinked: boolean;
 };
 
 export type SyncStatePatch = Partial<SyncState>;
@@ -48,6 +49,7 @@ type SyncStateRow = {
   last_synced_at: string | null;
   bootstrapped: number;
   resync: number;
+  steam_linked: number;
 };
 
 const COLUMNS: Record<keyof SyncState, string> = {
@@ -61,13 +63,14 @@ const COLUMNS: Record<keyof SyncState, string> = {
   lastSyncedAt: 'last_synced_at',
   bootstrapped: 'bootstrapped',
   resync: 'resync',
+  steamLinked: 'steam_linked',
 };
 
 /** Takes a transaction too, so a write can read and advance the clock atomically. */
 export const getSyncState = async (adapter: Transaction): Promise<SyncState> => {
   const rows = await adapter.execute<SyncStateRow>(
     `SELECT node_id, last_pulled_seq, hlc_last, schema_version, catalog_version, owner_user_id,
-            theme, last_synced_at, bootstrapped, resync
+            theme, last_synced_at, bootstrapped, resync, steam_linked
      FROM sync_state WHERE id = 1`,
   );
   const row = rows[0];
@@ -88,6 +91,7 @@ export const getSyncState = async (adapter: Transaction): Promise<SyncState> => 
     lastSyncedAt: row.last_synced_at,
     bootstrapped: row.bootstrapped === 1,
     resync: row.resync === 1,
+    steamLinked: row.steam_linked === 1,
   };
 };
 
