@@ -85,6 +85,7 @@ Signing in is optional; the app works fully signed out. To try it, go to **Accou
 3. In a terminal, export three URLs, without writing them to a file: `ADMIN_DATABASE_URL` (the owner, direct), `MIGRATION_DATABASE_URL` (`gameplan_migrator`, the direct host) and `DATABASE_URL` (`gameplan_app`, the pooled host), each ending in `?sslmode=require`. Variables you don't export fall back to `apps/api/.env`, so check all three point at Neon first.
 4. `pnpm --filter api db:roles`, then `pnpm --filter api migrate`, then unset the three.
 5. In Render, set `DATABASE_URL` (app, pooled), `LISTEN_DATABASE_URL` (app, direct: the poke listener, since a pooled connection can't `LISTEN`; ADR-012) and `MIGRATION_DATABASE_URL` (migrator, direct). `ADMIN_DATABASE_URL` never goes to Render.
+6. For Steam import, a Steam Web API key (steamcommunity.com/dev/apikey): set it as `STEAM_API_KEY` in Render, and as the GitHub Actions secret `STAGING_STEAM_API_KEY`, which CI's bundle check searches for. Without it in Render, Steam import is off; without the GitHub secret, that CI job fails.
 
 Each deploy migrates as `gameplan_migrator`, then starts the API without that credential in its environment. The API refuses to start unless `DATABASE_URL` and `LISTEN_DATABASE_URL` connect as `gameplan_app`.
 

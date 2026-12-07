@@ -23,6 +23,15 @@ describe('readEnv', () => {
 
   // The console transport prints sign-in codes; in production that is a
   // log full of working codes (SPEC-auth-identity.md §Never).
+  it('takes a Steam key trimmed, treats a blank one as unset, and refuses a malformed one', () => {
+    const key = 'A1B2C3D4E5F60718293A4B5C6D7E8F90';
+    expect(readEnv({ ...valid, STEAM_API_KEY: ` ${key} ` }).STEAM_API_KEY).toBe(key);
+    expect(readEnv({ ...valid, STEAM_API_KEY: '' }).STEAM_API_KEY).toBeUndefined();
+    expect(() => readEnv({ ...valid, STEAM_API_KEY: 'not-a-steam-key' })).toThrow(
+      /^Missing or invalid environment variables: STEAM_API_KEY\./,
+    );
+  });
+
   it('refuses the console email transport in production', () => {
     expect(() => readEnv(valid)).not.toThrow();
     expect(() => readEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/EMAIL_TRANSPORT/);

@@ -77,3 +77,4 @@ jobs:
           STAGING_JWT_SECRET: ${{ secrets.STAGING_JWT_SECRET }}
           STAGING_CODE_SECRET: ${{ secrets.STAGING_CODE_SECRET }}
           STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
+          STAGING_STEAM_API_KEY: ${{ secrets.STAGING_STEAM_API_KEY }}

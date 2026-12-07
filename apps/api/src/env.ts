@@ -37,6 +37,14 @@ const envSchema = z
     RESEND_API_KEY: optionalString,
     EMAIL_FROM: optionalString,
     CORS_ORIGINS: originsSchema,
+    STEAM_API_KEY: optionalString
+      .transform((value) => value?.trim())
+      .pipe(
+        z
+          .string()
+          .regex(/^[0-9A-Fa-f]{32}$/)
+          .optional(),
+      ),
   })
   .superRefine((env, ctx) => {
     if (env.EMAIL_TRANSPORT === 'console' && env.NODE_ENV === 'production') {
