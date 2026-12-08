@@ -10,7 +10,7 @@ import {
 } from '@gameplan/storage';
 import { router, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { startTimer } from '@/data/perf';
 import { useQuery } from '@/data/use-query';
@@ -21,11 +21,12 @@ import { EmptyState } from '@/ui/components/empty-state';
 import { Frosted } from '@/ui/components/frosted';
 import { GameRow } from '@/ui/components/game-row';
 import { LoadFailed } from '@/ui/components/load-failed';
+import { SearchField } from '@/ui/components/search-field';
 import type { GameRowProps } from '@/ui/components/game-row';
 import { releaseYear } from '@/ui/labels';
 import { platformRowFields } from '@/ui/platforms';
 import { useTabBarSpace } from '@/ui/components/tab-bar';
-import { displayMaxScale, minTouchTarget, radius, space, type } from '@/ui/theme';
+import { displayMaxScale, radius, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 
 type Row = Omit<GameRowProps, 'onPress'>;
@@ -186,24 +187,7 @@ const SearchScreen = () => {
           >
             Search
           </Text>
-          <View
-            style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}
-          >
-            <Ionicons name="search" size={18} color={colors.muted} />
-            <TextInput
-              value={text}
-              onChangeText={changeText}
-              placeholder="Game name"
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Search games"
-              autoCorrect={false}
-              autoCapitalize="none"
-              clearButtonMode="while-editing"
-              returnKeyType="search"
-              maxLength={CATALOG_LIMITS.queryMaxLength}
-              style={[type.body, styles.input, { color: colors.text }]}
-            />
-          </View>
+          <SearchField value={text} onChangeText={changeText} accessibilityLabel="Search games" />
         </View>
       </Frosted>
     </View>
@@ -222,17 +206,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   title: { paddingBottom: space.sm },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: minTouchTarget,
-    paddingLeft: space.md,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  // The clear button sits at the input's end, inside the pill.
-  input: { flex: 1, minHeight: minTouchTarget, paddingRight: space.md },
   section: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
   notice: {
     flexDirection: 'row',

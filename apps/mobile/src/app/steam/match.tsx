@@ -1,20 +1,20 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { CATALOG_LIMITS } from '@gameplan/contracts';
 import { CATALOG_TABLES, getReference, searchGames } from '@gameplan/storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@/data/use-query';
 import { mergeSearch } from '@/features/search/merge';
 import { useRemoteSearch } from '@/features/search/use-remote-search';
 import { steamApi } from '@/features/steam/steam-client';
 import { EmptyState } from '@/ui/components/empty-state';
+import { SearchField } from '@/ui/components/search-field';
 import { GameRow } from '@/ui/components/game-row';
 import { useToast } from '@/ui/components/toast';
 import { releaseYear } from '@/ui/labels';
 import { platformRowFields } from '@/ui/platforms';
-import { displayMaxScale, minTouchTarget, radius, space, type } from '@/ui/theme';
+import { displayMaxScale, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 
 const MatchScreen = () => {
@@ -91,35 +91,21 @@ const MatchScreen = () => {
       renderItem={({ item }) => <GameRow {...item} onPress={(gameId) => void match(gameId)} />}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      contentContainerStyle={{ paddingBottom: space.xl + insets.bottom }}
+      contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.xl + insets.bottom }}
       ListHeaderComponent={
         <View style={styles.head}>
-          <Text style={[type.label, { color: colors.muted }]}>MATCH</Text>
           <Text
             maxFontSizeMultiplier={displayMaxScale}
-            style={[type.displaySmall, { color: colors.text }]}
+            style={[type.display, { color: colors.text }]}
             accessibilityRole="header"
           >
-            {steamName}
+            Match
           </Text>
-          <View
-            style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}
-          >
-            <Ionicons name="search" size={18} color={colors.muted} />
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="Game name"
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Search the catalog"
-              autoCorrect={false}
-              autoCapitalize="none"
-              clearButtonMode="while-editing"
-              returnKeyType="search"
-              maxLength={CATALOG_LIMITS.queryMaxLength}
-              style={[type.body, styles.input, { color: colors.text }]}
-            />
-          </View>
+          <SearchField
+            value={text}
+            onChangeText={setText}
+            accessibilityLabel="Search the catalog"
+          />
         </View>
       }
       ListEmptyComponent={<EmptyState {...empty} />}
@@ -128,18 +114,7 @@ const MatchScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  head: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.xs },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: minTouchTarget,
-    marginTop: space.sm,
-    paddingLeft: space.md,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  input: { flex: 1, minHeight: minTouchTarget, paddingRight: space.md },
+  head: { paddingHorizontal: space.lg, marginBottom: space.md, gap: space.md },
 });
 
 export default MatchScreen;
