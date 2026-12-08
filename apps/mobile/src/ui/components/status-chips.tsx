@@ -8,7 +8,7 @@ import { StatusIcon } from './status-icon';
 
 type Props = {
   options: readonly EntryStatus[];
-  selected: EntryStatus;
+  selected: EntryStatus | null;
   onSelect: (status: EntryStatus) => void;
   disabled?: boolean;
   /**

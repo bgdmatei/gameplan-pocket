@@ -27,9 +27,14 @@ export type LibrarySort = 'recent' | 'released' | 'name' | 'rating' | 'playtime'
 
 export type SortDirection = 'asc' | 'desc';
 
+const unsortedImport = (alias: string): string =>
+  `(${alias}.owned_on_steam = 1 AND COALESCE(json_extract(${alias}.field_hlc, '$.status'), '') LIKE '%:' || ?)`;
+
 export type ListLibraryOptions = {
   status?: EntryStatus;
   favourite?: boolean;
+  ownedOnSteam?: boolean;
+  hideUnsortedFrom?: string;
   /** `true` lists the Archive; the library shows only games not archived. */
   archived?: boolean;
   tag?: string;
@@ -77,6 +82,7 @@ export const toRow = (entry: LibraryEntry, { updatedAt, fieldHlc }: SaveOptions)
   favourite: entry.favourite,
   shelved: entry.shelved,
   archived: entry.archived,
+  owned_on_steam: entry.ownedOnSteam === true,
   created_at: entry.createdAt,
   updated_at: updatedAt,
   field_hlc: fieldHlc ?? '{}',
@@ -95,6 +101,7 @@ export type EntryRow = {
   favourite: number;
   shelved: number;
   archived: number;
+  owned_on_steam: number;
   created_at: string;
 };
 
@@ -116,6 +123,7 @@ export const toEntry = (row: EntryRow): LibraryEntry =>
     favourite: row.favourite === 1,
     shelved: row.shelved === 1,
     archived: row.archived === 1,
+    ...(row.owned_on_steam === 1 && { ownedOnSteam: true }),
     createdAt: row.created_at,
   });
 
@@ -240,6 +248,8 @@ export const listLibraryGrid = async (
   const {
     status,
     favourite,
+    ownedOnSteam,
+    hideUnsortedFrom,
     archived = false,
     tag,
     genreId,
@@ -265,6 +275,14 @@ export const listLibraryGrid = async (
   if (favourite !== undefined) {
     conditions.push('e.favourite = ?');
     params.push(favourite);
+  }
+  if (ownedOnSteam !== undefined) {
+    conditions.push('e.owned_on_steam = ?');
+    params.push(ownedOnSteam);
+  }
+  if (hideUnsortedFrom !== undefined) {
+    conditions.push(`NOT ${unsortedImport('e')}`);
+    params.push(hideUnsortedFrom);
   }
   if (tag !== undefined) {
     conditions.push(
@@ -329,6 +347,29 @@ const sortValueOf = (
   }
 };
 
+export const hasSteamGames = async (adapter: StorageAdapter): Promise<boolean> => {
+  const rows = await adapter.execute<{ found: number }>(
+    `SELECT EXISTS (
+      SELECT 1 FROM library_entries WHERE deleted = 0 AND archived = 0 AND owned_on_steam = 1
+    ) AS found`,
+  );
+  return rows[0]?.found === 1;
+};
+
+export const isUnsortedImport = async (
+  adapter: StorageAdapter,
+  entryId: string,
+  importNodeId: string,
+): Promise<boolean> => {
+  const rows = await adapter.execute<{ found: number }>(
+    `SELECT EXISTS (
+      SELECT 1 FROM library_entries e WHERE e.id = ? AND ${unsortedImport('e')}
+    ) AS found`,
+    [entryId, importNodeId],
+  );
+  return rows[0]?.found === 1;
+};
+
 export const getLibraryEntry = async (
   adapter: StorageAdapter,
   id: string,
@@ -374,37 +415,45 @@ export const listGenresInLibrary = async (
 /** How many games the Now Playing shelf shows. */
 export const SHELF_SIZE = 5;
 
-export type ShelfGame = Pick<LibraryEntry, 'id' | 'gameId' | 'platformId'> &
+export type ShelfGame = Pick<LibraryEntry, 'id' | 'gameId'> &
   Pick<Game, 'name' | 'coverImageId'> & {
-    /** When the entry last changed, on this phone or by sync: the shelf's "2 days ago". */
-    updatedAt: string;
+    /** When the game was moved to Playing: the shelf's "2 days ago". */
+    playingSince: string;
   };
 
 /**
  * Every game being played, for the Now Playing shelf: the most recently
- * started first, then by name. The shelf shows the first `SHELF_SIZE` and a
+ * moved to Playing first, then by name. The shelf shows the first `SHELF_SIZE` and a
  * sheet the rest (spec decision 20). Few enough to read whole.
  */
-export const listNowPlaying = async (adapter: StorageAdapter): Promise<ShelfGame[]> => {
+export const listNowPlaying = async (
+  adapter: StorageAdapter,
+  importNodeId: string,
+): Promise<ShelfGame[]> => {
   const rows = await adapter.execute<{
     id: string;
     game_id: number;
-    platform_id: number | null;
-    updated_at: string;
+    playing_since: string;
     name: string;
     cover_image_id: string | null;
   }>(
-    `SELECT e.id, e.game_id, e.platform_id, e.updated_at, g.name, g.cover_image_id
+    `SELECT e.id, e.game_id, g.name, g.cover_image_id,
+       COALESCE(
+         strftime('%Y-%m-%dT%H:%M:%fZ',
+           CAST(substr(json_extract(e.field_hlc, '$.status'), 1, 15) AS INTEGER) / 1000,
+           'unixepoch'),
+         e.created_at) AS playing_since
      FROM library_entries e
      JOIN games g ON g.id = e.game_id
      WHERE e.deleted = 0 AND e.archived = 0 AND e.status = 'playing'
-     ORDER BY e.started_on IS NULL, e.started_on DESC, g.name, e.id`,
+       AND NOT ${unsortedImport('e')}
+     ORDER BY COALESCE(json_extract(e.field_hlc, '$.status'), '') DESC, g.name, e.id`,
+    [importNodeId],
   );
   return rows.map((row) => ({
     id: row.id,
     gameId: row.game_id,
-    platformId: row.platform_id,
-    updatedAt: row.updated_at,
+    playingSince: row.playing_since,
     name: row.name,
     coverImageId: row.cover_image_id,
   }));

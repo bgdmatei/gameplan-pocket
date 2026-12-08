@@ -1,3 +1,4 @@
+import type { Import, ImportFailure } from '@gameplan/contracts';
 import type { ColumnType, Generated } from 'kysely';
 
 /** When a row was fetched: set by the database, read back as a `Date`. */
@@ -29,6 +30,56 @@ export type PlatformsTable = {
   name: string;
   abbreviation: string | null;
   fetched_at: FetchedAt;
+};
+
+export type ExternalIdsTable = {
+  source: string;
+  external_id: string;
+  game_id: number;
+  fetched_at: FetchedAt;
+};
+
+export type SteamLinksTable = {
+  user_id: string;
+  steam_id: string;
+  linked_at: ColumnType<Date, Date | undefined, Date>;
+};
+
+export type SteamLinkNoncesTable = {
+  nonce_hash: string;
+  user_id: string;
+  expires_at: Date;
+};
+
+export type ImportState = Import['state'];
+
+export type UnmatchedState = 'open' | 'matched' | 'ignored';
+
+export type ImportsTable = {
+  id: Generated<string>;
+  user_id: string;
+  state: ImportState;
+  reason: ImportFailure | null;
+  total: ColumnType<number, number | undefined, number>;
+  done: ColumnType<number, number | undefined, number>;
+  matched: ColumnType<number, number | undefined, number>;
+  unmatched: ColumnType<number, number | undefined, number>;
+  last_clock: string | null;
+  created_at: ColumnType<Date, Date | undefined, never>;
+  started_at: Date | null;
+  finished_at: Date | null;
+};
+
+export type ImportGamesTable = { user_id: string; game_id: number; steam_minutes: number };
+
+export type ImportUnmatchedTable = {
+  user_id: string;
+  app_id: number;
+  name: string;
+  state: ColumnType<UnmatchedState, UnmatchedState | undefined>;
+  game_id: number | null;
+  playtime_minutes: ColumnType<number, number | undefined, number>;
+  played_recently: ColumnType<boolean, boolean | undefined, boolean>;
 };
 
 export type SearchCacheTable = {
@@ -162,7 +213,10 @@ export type LibraryEntriesTable = MaterialisedRow &
     shelved: boolean;
     archived: boolean;
     created_at: string;
-  }> & { progress: MaybeJson };
+  }> & {
+    progress: MaybeJson;
+    owned_on_steam: ColumnType<boolean, boolean | undefined, boolean>;
+  };
 
 export type EntryTagsTable = MaterialisedRow & Nullable<{ entry_id: string; tag: string }>;
 
@@ -197,6 +251,12 @@ export type Database = {
   genres: GenresTable;
   platforms: PlatformsTable;
   search_cache: SearchCacheTable;
+  external_ids: ExternalIdsTable;
+  steam_links: SteamLinksTable;
+  steam_link_nonces: SteamLinkNoncesTable;
+  imports: ImportsTable;
+  import_games: ImportGamesTable;
+  import_unmatched: ImportUnmatchedTable;
   users: UsersTable;
   auth_identities: AuthIdentitiesTable;
   auth_codes: AuthCodesTable;

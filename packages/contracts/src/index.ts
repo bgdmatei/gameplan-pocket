@@ -24,6 +24,31 @@ export {
   referenceResponseSchema,
 } from './catalog';
 export type { ErrorResponse, GameResponse, GamesResponse, ReferenceResponse } from './catalog';
+export {
+  IMPORT_FAILURES,
+  IMPORT_STATES,
+  STEAM_LINK_RESULTS,
+  STEAM_RETURN_URL,
+  importResponseSchema,
+  importSchema,
+  steamLinkResultSchema,
+  steamLinkStartResponseSchema,
+  steamLinkStatusSchema,
+  unmatchedChoiceSchema,
+  unmatchedGameSchema,
+  unmatchedResponseSchema,
+} from './imports';
+export type {
+  Import,
+  ImportFailure,
+  ImportResponse,
+  SteamLinkResult,
+  SteamLinkStartResponse,
+  SteamLinkStatus,
+  UnmatchedChoice,
+  UnmatchedGame,
+  UnmatchedResponse,
+} from './imports';
 export { HEADERS, PROTOCOL_VERSION } from './protocol';
 export { POKE_EVENT, pokeSchema } from './sync-events';
 export type { Poke } from './sync-events';

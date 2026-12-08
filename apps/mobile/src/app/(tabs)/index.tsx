@@ -1,8 +1,20 @@
-import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import {
+  LIBRARY_ENTRY_TABLES,
+  SYNC_STATE_TABLES,
+  getSyncState,
+  hasSteamGames,
+} from '@gameplan/storage';
+import type { StorageAdapter } from '@gameplan/storage';
+import { IMPORT_NODE_ID } from '@gameplan/sync';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { startTimer } from '@/data/perf';
+import { useDatabase } from '@/data/database';
+import { useQuery } from '@/data/use-query';
+import { ImportBanner } from '@/features/steam/import-banner';
+import { refreshSteamLink } from '@/features/steam/steam-link-state';
 import { NowPlayingShelf } from '@/features/library/now-playing-shelf';
 import { DEFAULT_GRID_STATUS, FilterBar } from '@/ui/components/filter-bar';
 import type { LibraryFilters } from '@/ui/components/filter-bar';
@@ -14,6 +26,26 @@ import { useSyncsHere } from '@/features/sync/use-syncs-here';
 import { useTabBarSpace } from '@/ui/components/tab-bar';
 import { displayMaxScale, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
+
+const showsSteam = async (adapter: StorageAdapter): Promise<boolean> =>
+  (await getSyncState(adapter)).steamLinked || (await hasSteamGames(adapter));
+
+const emptyText = ({ status, steam }: LibraryFilters): string => {
+  if (steam === true) return 'No Steam games yet. They arrive here as the import runs.';
+  return status === undefined
+    ? 'No favourites yet. Turn on Favourite on a game to keep it here.'
+    : `Nothing in ${STATUS_LABEL[status]} yet. Find a game in Search, or change a game’s status.`;
+};
+
+const gridFilters = ({ steam, ...filters }: LibraryFilters) => ({
+  ...filters,
+  releasedBy: endOfThisYear(),
+  ...(steam === true
+    ? { ownedOnSteam: true }
+    : filters.favourite !== true && { hideUnsortedFrom: IMPORT_NODE_ID }),
+});
+
+const STEAM_TABLES = [...SYNC_STATE_TABLES, ...LIBRARY_ENTRY_TABLES];
 
 /** Newest release counts from this year: a game due next year isn't "newest" yet. */
 const endOfThisYear = (): string => `${String(new Date().getFullYear())}-12-31`;
@@ -36,7 +68,33 @@ const AccountButton = () => {
   );
 };
 
+const LibraryFilterBar = ({
+  filters,
+  onChange,
+}: {
+  filters: LibraryFilters;
+  onChange: (filters: LibraryFilters) => void;
+}) => {
+  const steamQuery = useQuery(showsSteam, STEAM_TABLES, []);
+  const steam = steamQuery.status === 'ready' && steamQuery.data;
+  const steamGone = steamQuery.status === 'ready' && !steamQuery.data;
+  const lostSteam = steamGone && filters.steam === true;
+  useEffect(() => {
+    if (!lostSteam) return;
+    const next = { ...filters, status: DEFAULT_GRID_STATUS };
+    delete next.steam;
+    onChange(next);
+  }, [lostSteam, filters, onChange]);
+  return <FilterBar filters={filters} onChange={onChange} steam={steam} />;
+};
+
 const LibraryScreen = () => {
+  const adapter = useDatabase();
+  useFocusEffect(
+    useCallback(() => {
+      refreshSteamLink(adapter).catch(() => undefined);
+    }, [adapter]),
+  );
   const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const [filters, setFilters] = useState<LibraryFilters>({
@@ -83,21 +141,18 @@ const LibraryScreen = () => {
       <LibraryGrid
         bottomInset={tabBarSpace}
         onShown={onShown}
-        filters={{ ...filters, releasedBy: endOfThisYear() }}
+        filters={gridFilters(filters)}
         // Scrolls away with the grid, so the covers get the whole screen.
         header={
           <View style={styles.header}>
             <NowPlayingShelf />
-            <FilterBar filters={filters} onChange={changeFilters} />
+            <LibraryFilterBar filters={filters} onChange={changeFilters} />
+            {filters.steam === true ? <ImportBanner /> : null}
           </View>
         }
         empty={
           <View style={styles.empty}>
-            <Text style={[type.body, { color: colors.muted }]}>
-              {filters.status === undefined
-                ? 'No favourites yet. Turn on Favourite on a game to keep it here.'
-                : `Nothing in ${STATUS_LABEL[filters.status]} yet. Find a game in Search, or change a game’s status.`}
-            </Text>
+            <Text style={[type.body, { color: colors.muted }]}>{emptyText(filters)}</Text>
           </View>
         }
       />

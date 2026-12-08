@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SyncAuth } from './sync-api';
+import type { SessionAuth } from './http';
 import { createSyncEvents, type StreamingFetch } from './sync-events';
 
 const SSE = { 'content-type': 'text/event-stream' };
@@ -22,7 +22,7 @@ const phone = (
 ) => {
   const tokens: (string | null)[] = [];
   const ended: string[] = [];
-  const auth: SyncAuth = {
+  const auth: SessionAuth = {
     accessToken: async () => ({ kind: 'ok', token: 'access-1' }),
     rejected: async () => ({ kind: 'ok', token: 'access-2' }),
     end: async () => {

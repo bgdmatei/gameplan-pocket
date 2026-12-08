@@ -49,6 +49,8 @@ describe('catalog routes', () => {
       catalog: createCatalogService({ repository, igdb: igdb.client, logger }),
       auth: (await createTestAuth(db)).auth,
       sync: createSyncService({ repository: createSyncRepository(db), logger, now: Date.now }),
+      steam: null,
+      imports: null,
       pokes: createPokeHub(),
       corsOrigins: [],
       logger,

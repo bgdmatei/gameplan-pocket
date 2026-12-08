@@ -53,6 +53,7 @@ In `apps/api/.env`:
 - `CATALOG_API_KEY`: any long random string (`openssl rand -hex 24`). The app sends it with every catalog request.
 - `JWT_SECRET` and `CODE_SECRET`: `openssl rand -hex 32` each.
 - Leave `EMAIL_TRANSPORT=console`: sign-in codes are printed in the API's terminal instead of emailed.
+- Optional, for Steam import: `STEAM_API_KEY` (steamcommunity.com/dev/apikey) and `PUBLIC_URL=http://localhost:3000`, so Log in with Steam returns to this API. Without both, Steam is off and Account shows no Link platforms group.
 
 ### 3. Start the app
 
@@ -62,7 +63,7 @@ cp .env.example .env          # EXPO_PUBLIC_API_KEY = the same CATALOG_API_KEY
 pnpm dev:ios                  # from the repo root: builds the native app and opens the simulator
 ```
 
-The first build takes a few minutes. After that, `pnpm dev` (Metro alone) is enough for JavaScript changes.
+The first build takes a few minutes. After that, `pnpm dev` (Metro alone) is enough for JavaScript changes; a change that adds a native module (as `expo-web-browser` and `react-native-gesture-handler` did, for Steam) needs `pnpm dev:ios` again.
 
 The simulator reaches your Mac as `localhost`. A physical phone needs the Mac's LAN address in `EXPO_PUBLIC_API_URL`.
 
@@ -85,6 +86,7 @@ Signing in is optional; the app works fully signed out. To try it, go to **Accou
 3. In a terminal, export three URLs, without writing them to a file: `ADMIN_DATABASE_URL` (the owner, direct), `MIGRATION_DATABASE_URL` (`gameplan_migrator`, the direct host) and `DATABASE_URL` (`gameplan_app`, the pooled host), each ending in `?sslmode=require`. Variables you don't export fall back to `apps/api/.env`, so check all three point at Neon first.
 4. `pnpm --filter api db:roles`, then `pnpm --filter api migrate`, then unset the three.
 5. In Render, set `DATABASE_URL` (app, pooled), `LISTEN_DATABASE_URL` (app, direct: the poke listener, since a pooled connection can't `LISTEN`; ADR-012) and `MIGRATION_DATABASE_URL` (migrator, direct). `ADMIN_DATABASE_URL` never goes to Render.
+6. For Steam import, a Steam Web API key (steamcommunity.com/dev/apikey): set it as `STEAM_API_KEY` in Render, and as the GitHub Actions secret `STAGING_STEAM_API_KEY`, which CI's bundle check searches for. Also set `PUBLIC_URL` in Render to the service's own `https://…onrender.com` address: Log in with Steam sends the browser back there. Without both in Render, Steam is off; without the GitHub secret, that CI job fails.
 
 Each deploy migrates as `gameplan_migrator`, then starts the API without that credential in its environment. The API refuses to start unless `DATABASE_URL` and `LISTEN_DATABASE_URL` connect as `gameplan_app`.
 
@@ -187,6 +189,8 @@ The full reasoning is in [`docs/adr/`](docs/adr). In short:
 - **Poke, then pull** (ADR-011, 012). The server tells an open app only that the account's log has moved on (`{ seq }`, over Server-Sent Events), and the app runs its normal sync. Data keeps one path, so realtime adds no new way for state to change and no new merge. A push notifies through Postgres `LISTEN/NOTIFY`, which every API instance hears, so no broker is needed yet. A stream that drops reconnects, and the first poke on every connection carries the current position, so nothing is missed, only delayed.
 - **Old apps keep syncing after a breaking change** (ADR-017). Each request says which protocol the app reads and each op says which schema it is in. The server converts old ops on the way in, keeps only the current version, and serves an app one version behind only what it can apply; an upgraded app re-reads the snapshot. An app older than that stops syncing but keeps working offline. The first breaking change was the rating moving from 0–10 to 0–100; the second, note conflicts (protocol 3), which a protocol-2 app is never sent.
 - **No note text lost to a merge** (ADR-009). Two devices that edit the same note's text without seeing each other's edit both keep writing: the later text wins, and the losing one is kept as a note conflict that syncs like any row. A text edit says which text it was built on, and a race is an exact mismatch of that base, never clock order. The user resolves a conflict (keep current, keep the other, or keep both, which adds the other version's missing lines); nothing is resolved automatically.
+- **Background jobs in Postgres** (ADR-013). Steam imports run as pg-boss jobs inside the API process, stored in the database we already run, so an import survives a restart and no Redis is needed. Its schema is created by the migration role; the API still can't change the schema.
+- **An import never undoes your edits** (ADR-018). Imported games enter the op log like a device's edits, under a node id reserved for imports. A re-import only marks a game as owned on Steam and adds Steam's new playtime to the app's; status, rating and everything else stay as you set them. The Library's Steam chip lists every game you own on Steam; an imported game joins a status chip only once you give it a status, so an import never fills your Backlog; the phone tells them apart by which node last set the status.
 - **Few, meaningful tests** over a high count or a coverage target. Rules, invariants as property tests, attacks on every exposed surface, and every real bug pinned.
 
 ---
@@ -195,8 +199,8 @@ The full reasoning is in [`docs/adr/`](docs/adr). In short:
 
 The project is planned as 15 modules (foundation → domain → storage → sync core → catalog → mobile library → auth → visual design → sync transport → realtime → conflicts → schema evolution → Steam import → stats → web).
 
-**Done:** the foundation, domain model, storage adapter, offline sync core, catalog service, the mobile library app (search, library grid and filters, favourites, game detail, notes, archive), auth, the visual design (image-led covers, Fraunces headlines, frosted chrome, a floating tab bar, and light and dark themes with a switch in Account), and sync between devices: a server op log with push, pull and snapshot, per-field merges on the server with the client's own functions, sync triggers with backoff, a sync status in the Library header and on Account, and library covers stored on the phone (on Wi-Fi, 50 per sync) so they show offline. And schema evolution (ADR-017, above), built ahead of realtime and conflicts since it depends on neither. And realtime pokes (ADR-011, 012): an edit reaches another open device in a couple of seconds. And note conflicts (ADR-009): a note edited on two devices at once keeps both texts, marked on the note and its library cover until the user picks one or keeps both. A staging API runs on Render with Neon Postgres, as a database role that can't change the schema.
+**Done:** the foundation, domain model, storage adapter, offline sync core, catalog service, the mobile library app (search, library grid and filters, favourites, game detail, notes, archive), auth, the visual design (image-led covers, Fraunces headlines, frosted chrome, a floating tab bar, and light and dark themes with a switch in Account), and sync between devices: a server op log with push, pull and snapshot, per-field merges on the server with the client's own functions, sync triggers with backoff, a sync status in the Library header and on Account, and library covers stored on the phone (on Wi-Fi, 50 per sync) so they show offline. And schema evolution (ADR-017, above), built ahead of realtime and conflicts since it depends on neither. And realtime pokes (ADR-011, 012): an edit reaches another open device in a couple of seconds. And note conflicts (ADR-009): a note edited on two devices at once keeps both texts, marked on the note and its library cover until the user picks one or keeps both. And Steam import (ADR-013, 018): link Steam from Account and the library imports in the background, keeps importing daily and on Sync, never undoes your edits, and lists the games it couldn't place to match or hide. A staging API runs on Render with Neon Postgres, as a database role that can't change the schema.
 
 **How work is tracked:** each module starts from an approved spec; its tasks are GitHub Issues in a milestone named after it, and an issue is built only once the owner labels it `ready-for-agent` (`docs/agents/`). `CONTEXT.md` is the glossary.
 
-**Not yet:** Steam import, stats, and the web app.
+**Not yet:** stats and the web app.

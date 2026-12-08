@@ -121,86 +121,109 @@ const readLastSeq = async (db: Kysely<Database>, userId: string): Promise<number
       .executeTakeFirst()
   )?.last_seq ?? 0;
 
+export const lockUserLog = async (tx: Transaction<Database>, userId: string): Promise<number> => {
+  await tx
+    .insertInto('user_sync')
+    .values({ user_id: userId })
+    .onConflict((oc) => oc.column('user_id').doNothing())
+    .execute();
+  // One push per user at a time from here on: seq stays gap-free, and the
+  // read-merge-write below can't interleave with another push's.
+  const { last_seq: lastSeq } = await tx
+    .selectFrom('user_sync')
+    .select('last_seq')
+    .where('user_id', '=', userId)
+    .forUpdate()
+    .executeTakeFirstOrThrow();
+  return lastSeq;
+};
+
+export const pushWithin = async (
+  tx: Transaction<Database>,
+  userId: string,
+  ops: readonly Op[],
+): Promise<{ lastSeq: number }> => {
+  const start = await lockUserLog(tx, userId);
+
+  const seen = new Set(
+    ops.length === 0
+      ? []
+      : (
+          await tx
+            .selectFrom('ops')
+            .select('op_id')
+            .where('user_id', '=', userId)
+            .where(
+              'op_id',
+              'in',
+              ops.map((op) => op.id),
+            )
+            .execute()
+        ).map((row) => row.op_id),
+  );
+
+  let seq = start;
+  for (const op of ops) {
+    if (seen.has(op.id)) continue;
+    // checkOp's SERVER_ENTITIES and ENTITY_TABLES must agree. If they
+    // don't, failing the push beats acknowledging an op and dropping it.
+    if (!isServerEntity(op.entity)) {
+      throw new Error(`No server table for ${op.entity}, which passed the door.`);
+    }
+    seen.add(op.id);
+    seq += 1;
+    await tx
+      .insertInto('ops')
+      .values({
+        user_id: userId,
+        seq,
+        op_id: op.id,
+        entity: op.entity,
+        entity_id: op.entityId,
+        type: op.type,
+        fields: op.type === 'set' ? JSON.stringify(op.fields) : null,
+        hlc: op.hlc,
+        base_hlc: 'baseHlc' in op ? (op.baseHlc ?? null) : null,
+        schema_version: op.schemaVersion,
+      })
+      .execute();
+
+    const current = toRowState(op.entity, await readRow(tx, userId, op.entity, op.entityId));
+    const next = materialise(current, op);
+    if (next.changed) {
+      await writeRow(tx, userId, op.entity, op.entityId, next.row, next.deleted);
+    }
+  }
+
+  if (seq !== start) {
+    await tx
+      .updateTable('user_sync')
+      .set({ last_seq: seq })
+      .where('user_id', '=', userId)
+      .execute();
+    // Delivered only on commit, so a poke never names a seq a pull can't read yet.
+    await sql`SELECT pg_notify(${POKE_CHANNEL}, json_build_object('u', ${userId}::text, 's', ${seq}::bigint)::text)`.execute(
+      tx,
+    );
+  }
+  return { lastSeq: seq };
+};
+
+export const readRowStates = async (
+  tx: Transaction<Database>,
+  userId: string,
+  entity: ServerEntity,
+  ids: readonly string[],
+): Promise<Map<string, RowState>> => {
+  if (ids.length === 0) return new Map();
+  const { rows } = await sql<Row>`
+    SELECT * FROM ${sql.table(ENTITY_TABLES[entity].table)}
+    WHERE user_id = ${userId} AND id IN (${sql.join(ids)})`.execute(tx);
+  return new Map(rows.map((row) => [String(row['id']), toRowState(entity, row)]));
+};
+
 export const createSyncRepository = (db: Kysely<Database>): SyncRepository => ({
-  push: (userId, ops) =>
-    db.transaction().execute(async (tx) => {
-      await tx
-        .insertInto('user_sync')
-        .values({ user_id: userId })
-        .onConflict((oc) => oc.column('user_id').doNothing())
-        .execute();
-      // One push per user at a time from here on: seq stays gap-free, and the
-      // read-merge-write below can't interleave with another push's.
-      const { last_seq: start } = await tx
-        .selectFrom('user_sync')
-        .select('last_seq')
-        .where('user_id', '=', userId)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
-
-      const seen = new Set(
-        ops.length === 0
-          ? []
-          : (
-              await tx
-                .selectFrom('ops')
-                .select('op_id')
-                .where('user_id', '=', userId)
-                .where(
-                  'op_id',
-                  'in',
-                  ops.map((op) => op.id),
-                )
-                .execute()
-            ).map((row) => row.op_id),
-      );
-
-      let seq = start;
-      for (const op of ops) {
-        if (seen.has(op.id)) continue;
-        // checkOp's SERVER_ENTITIES and ENTITY_TABLES must agree. If they
-        // don't, failing the push beats acknowledging an op and dropping it.
-        if (!isServerEntity(op.entity)) {
-          throw new Error(`No server table for ${op.entity}, which passed the door.`);
-        }
-        seen.add(op.id);
-        seq += 1;
-        await tx
-          .insertInto('ops')
-          .values({
-            user_id: userId,
-            seq,
-            op_id: op.id,
-            entity: op.entity,
-            entity_id: op.entityId,
-            type: op.type,
-            fields: op.type === 'set' ? JSON.stringify(op.fields) : null,
-            hlc: op.hlc,
-            base_hlc: 'baseHlc' in op ? (op.baseHlc ?? null) : null,
-            schema_version: op.schemaVersion,
-          })
-          .execute();
-
-        const current = toRowState(op.entity, await readRow(tx, userId, op.entity, op.entityId));
-        const next = materialise(current, op);
-        if (next.changed) {
-          await writeRow(tx, userId, op.entity, op.entityId, next.row, next.deleted);
-        }
-      }
-
-      if (seq !== start) {
-        await tx
-          .updateTable('user_sync')
-          .set({ last_seq: seq })
-          .where('user_id', '=', userId)
-          .execute();
-        // Delivered only on commit, so a poke never names a seq a pull can't read yet.
-        await sql`SELECT pg_notify(${POKE_CHANNEL}, json_build_object('u', ${userId}::text, 's', ${seq}::bigint)::text)`.execute(
-          tx,
-        );
-      }
-      return { lastSeq: seq };
-    }),
+  push: (userId, ops) => db.transaction().execute((tx) => pushWithin(tx, userId, ops)),
 
   pull: async (userId, { after, limit }) => {
     // One extra row says whether there is more, without a count.

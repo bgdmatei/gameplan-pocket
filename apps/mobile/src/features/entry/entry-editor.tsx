@@ -6,6 +6,8 @@ import {
   minutesToHoursMinutes,
 } from '@gameplan/domain';
 import type { EntryPatch, LibraryEntry, Platform } from '@gameplan/domain';
+import { LIBRARY_ENTRY_TABLES, isUnsortedImport } from '@gameplan/storage';
+import { IMPORT_NODE_ID } from '@gameplan/sync';
 import { Stack, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -14,6 +16,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useDatabase } from '@/data/database';
 import { syncEnv, today } from '@/data/env';
 import { startTimer } from '@/data/perf';
+import { useQuery } from '@/data/use-query';
 import { Chip } from '@/ui/components/chip';
 import { orderPlatforms, platformLabel } from '@/ui/platforms';
 import { RoundButton } from '@/ui/components/pill-button';
@@ -61,13 +64,27 @@ export const EntryEditor = ({ entry, platforms }: Props) => {
     [navigation],
   );
 
+  const unsortedQuery = useQuery(
+    (db) => isUnsortedImport(db, entry.id, IMPORT_NODE_ID),
+    LIBRARY_ENTRY_TABLES,
+    [entry.id],
+  );
+  const [sortedHere, setSortedHere] = useState(false);
+  const unsorted =
+    unsortedQuery.status === 'ready' &&
+    unsortedQuery.data &&
+    !sortedHere &&
+    pending.status === undefined;
   const shown = { ...entry, ...pending };
   const statuses = ENTRY_STATUSES.filter(
-    (status) => status === shown.status || TRANSITIONS[shown.status].includes(status),
+    (status) =>
+      status === shown.status ||
+      ((unsorted || TRANSITIONS[shown.status].includes(status)) &&
+        !(status === 'wishlist' && entry.ownedOnSteam === true)),
   );
 
   /** Resolves `false` when the change was refused or failed, after saying so. */
-  const save = async (patch: EntryPatch): Promise<boolean> => {
+  const save = async (patch: EntryPatch, claimStatus = false): Promise<boolean> => {
     setPending((current) => ({ ...current, ...patch }));
     writeTimer.current = startTimer('write');
     try {
@@ -76,7 +93,9 @@ export const EntryEditor = ({ entry, platforms }: Props) => {
         patch,
         today: today(),
         gamePlatformIds: platforms.map((platform) => platform.id),
+        claimStatus,
       });
+      if (claimStatus) setSortedHere(true);
       return true;
     } catch (error) {
       setPending((current) => {
@@ -140,8 +159,8 @@ export const EntryEditor = ({ entry, platforms }: Props) => {
         <StatusChips
           options={ENTRY_STATUSES}
           allowed={statuses}
-          selected={shown.status}
-          onSelect={(status) => void save({ status })}
+          selected={unsorted ? null : shown.status}
+          onSelect={(status) => void save({ status }, unsorted)}
         />
       </Section>
 

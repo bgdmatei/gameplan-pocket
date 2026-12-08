@@ -19,8 +19,10 @@ const IDENTITY_FIELDS = { id: true, gameId: true, createdAt: true } as const;
  */
 const DERIVED_FIELDS = { startedOn: true, finishedOn: true } as const;
 
+const IMPORT_FIELDS = { ownedOnSteam: true } as const;
+
 export const entryPatchSchema = libraryEntrySchema
-  .omit({ ...IDENTITY_FIELDS, ...DERIVED_FIELDS })
+  .omit({ ...IDENTITY_FIELDS, ...DERIVED_FIELDS, ...IMPORT_FIELDS })
   .partial()
   .strict();
 
@@ -31,6 +33,7 @@ export type EntryContext = {
   today: IsoDate;
   /** When given, `platformId` must be one of the game's platforms. */
   gamePlatformIds?: readonly number[];
+  placing?: boolean;
 };
 
 /** What actually changed: the patched fields plus any derived date. */
@@ -134,8 +137,19 @@ export const applyEntryChange = (
   const supplied = Object.fromEntries(definedEntries(validPatch)) as EntryPatch;
   const errors: DomainError[] = [];
 
-  if (supplied.status !== undefined && !canTransition(current.status, supplied.status)) {
+  if (
+    supplied.status !== undefined &&
+    ctx.placing !== true &&
+    !canTransition(current.status, supplied.status)
+  ) {
     errors.push({ code: 'invalid_transition', from: current.status, to: supplied.status });
+  }
+  if (
+    supplied.status === 'wishlist' &&
+    current.status !== 'wishlist' &&
+    current.ownedOnSteam === true
+  ) {
+    errors.push({ code: 'owned_not_wishlist' });
   }
 
   const merged = { ...current, ...supplied };

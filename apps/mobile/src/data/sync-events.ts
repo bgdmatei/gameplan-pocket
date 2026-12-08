@@ -1,6 +1,7 @@
 import { HEADERS, POKE_EVENT, PROTOCOL_VERSION, pokeSchema } from '@gameplan/contracts';
 import { createSseParser } from './sse';
-import type { SyncAuth, SyncFailure } from './sync-api';
+import type { SessionAuth } from './http';
+import type { SyncFailure } from './sync-api';
 
 /** No bytes for this long, though the server sends a heartbeat every 25 s: the connection is dead. */
 const STALL_MS = 60_000;
@@ -24,7 +25,7 @@ export type SyncEventsEnd = SyncFailure | 'stopped';
 export type SyncEventsConfig = {
   baseUrl: string;
   appVersion: string;
-  auth: SyncAuth;
+  auth: SessionAuth;
   fetch: StreamingFetch;
   stallMs?: number;
 };

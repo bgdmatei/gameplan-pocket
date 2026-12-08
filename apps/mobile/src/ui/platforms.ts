@@ -86,3 +86,15 @@ export const platformById = (id: number | null, known: readonly Platform[]): Pla
   if (id === STEAM_DECK.id) return STEAM_DECK;
   return known.find((candidate) => candidate.id === id) ?? null;
 };
+
+export const platformRowFields = (
+  ids: readonly number[],
+  known: readonly Platform[],
+): { platforms: string | null; platformsSpoken: string | null } => {
+  const platforms = playablePlatforms(ids, known);
+  if (platforms.length === 0) return { platforms: null, platformsSpoken: null };
+  return {
+    platforms: platforms.map(platformLabel).join(' · '),
+    platformsSpoken: platforms.map((platform) => platform.name).join(', '),
+  };
+};

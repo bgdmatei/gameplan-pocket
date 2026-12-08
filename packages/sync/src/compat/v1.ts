@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_SCHEMAS, buildOpSchema, opSchema } from '../op/schema';
-import type { FieldSchemas, Op, SyncedEntity } from '../op/schema';
+import type { Op, SyncedEntity } from '../op/schema';
 
 // Frozen copy of v1's allowlist: never edit. A field added to SYNCED_FIELDS later is one v1 doesn't know.
 const V1_SYNCED = {
@@ -39,7 +39,7 @@ const V1_SYNCED = {
   list_item: { listId: true, gameId: true, addedAt: true },
 } as const;
 
-const V1_FIELDS: FieldSchemas = {
+const V1_FIELDS = {
   library_entry: FIELD_SCHEMAS.library_entry
     .pick(V1_SYNCED.library_entry)
     .extend({ rating: z.number().int().min(0).max(10).nullable() }),

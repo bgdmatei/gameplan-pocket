@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { LinkPlatforms } from '@/features/steam/link-platforms';
 import { SyncStatusLine } from '@/features/sync/sync-status';
 import { PrimaryButton } from '@/ui/components/primary-button';
 import { radius, space, type } from '@/ui/theme';
@@ -40,6 +41,7 @@ export const SignedInCard = ({ session, busy, onSignOut }: SignedInCardProps) =>
           <Text style={muted}>This phone syncs with your account.</Text>
         </View>
       </View>
+      <LinkPlatforms />
       <PrimaryButton label="Sign out" tone="destructive" busy={busy} onPress={onSignOut} />
     </>
   );

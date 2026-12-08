@@ -11,7 +11,10 @@ export class QueueFullError extends Error {
   }
 }
 
-export type RateLimitedQueue = { run: <T>(task: () => Promise<T>) => Promise<T> };
+export type RateLimitedQueue = {
+  run: <T>(task: () => Promise<T>) => Promise<T>;
+  runInBackground: <T>(task: () => Promise<T>) => Promise<T>;
+};
 
 export type QueueOptions = {
   perSecond: number;
@@ -27,7 +30,7 @@ export type QueueOptions = {
  * `perSecond` started in the last second, which holds for *any* one-second
  * span. A bucket of 4 refilling at 4/s would let 7 start within one second.
  *
- * At most `maxWaiting` tasks wait. Beyond that a task is refused at once, so a
+ * At most `maxWaiting` searches wait. Beyond that a search is refused at once, so a
  * flood of distinct searches cannot build a backlog nobody will wait for.
  */
 export const createRateLimitedQueue = ({
@@ -37,6 +40,9 @@ export const createRateLimitedQueue = ({
   now = Date.now,
 }: QueueOptions): RateLimitedQueue => {
   const waiting: (() => void)[] = [];
+  const background: (() => void)[] = [];
+  const backgroundPerSecond = Math.max(1, perSecond - 1);
+  const backgroundInFlight = Math.max(1, maxInFlight - 1);
   let starts: number[] = [];
   let inFlight = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -50,11 +56,24 @@ export const createRateLimitedQueue = ({
       inFlight += 1;
       waiting.shift()?.();
     }
+    while (
+      waiting.length === 0 &&
+      background.length > 0 &&
+      inFlight < backgroundInFlight &&
+      starts.length < backgroundPerSecond
+    ) {
+      starts.push(time);
+      inFlight += 1;
+      background.shift()?.();
+    }
 
     // Blocked by the window, not by in-flight work: wake when the oldest
     // start leaves it. A finishing task calls pump itself.
     const oldest = starts[0];
-    if (waiting.length > 0 && inFlight < maxInFlight && oldest !== undefined && timer === null) {
+    const blocked =
+      (waiting.length > 0 && inFlight < maxInFlight) ||
+      (background.length > 0 && inFlight < backgroundInFlight);
+    if (blocked && oldest !== undefined && timer === null) {
       timer = setTimeout(
         () => {
           timer = null;
@@ -65,21 +84,22 @@ export const createRateLimitedQueue = ({
     }
   };
 
-  return {
-    run: (task) => {
-      if (waiting.length >= maxWaiting) return Promise.reject(new QueueFullError());
-
-      return new Promise((resolve, reject) => {
-        waiting.push(() => {
-          task()
-            .then(resolve, reject)
-            .finally(() => {
-              inFlight -= 1;
-              pump();
-            });
-        });
-        pump();
+  const enqueue = <T>(lane: (() => void)[], task: () => Promise<T>): Promise<T> =>
+    new Promise((resolve, reject) => {
+      lane.push(() => {
+        task()
+          .then(resolve, reject)
+          .finally(() => {
+            inFlight -= 1;
+            pump();
+          });
       });
-    },
+      pump();
+    });
+
+  return {
+    runInBackground: (task) => enqueue(background, task),
+    run: (task) =>
+      waiting.length >= maxWaiting ? Promise.reject(new QueueFullError()) : enqueue(waiting, task),
   };
 };

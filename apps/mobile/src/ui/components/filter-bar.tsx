@@ -31,31 +31,46 @@ export type LibraryFilters = {
   /** Absent only for Favourites, which shows every status. */
   status?: GridStatus;
   favourite?: boolean;
+  steam?: boolean;
   genreId?: number;
   sort: LibrarySort;
   /** Absent means the sort's natural order. */
   direction?: SortDirection;
 };
 
-type Props = { filters: LibraryFilters; onChange: (filters: LibraryFilters) => void };
+type Props = {
+  filters: LibraryFilters;
+  onChange: (filters: LibraryFilters) => void;
+  steam: boolean;
+};
 
 /**
  * One row of status pills, one always selected, scrolling sideways when
  * it runs past the screen. Filtering happens in SQL (plan §12.2); this only says what
  * to ask for.
  */
-export const FilterBar = ({ filters, onChange }: Props) => {
+export const FilterBar = ({ filters, onChange, steam }: Props) => {
   const favourites = filters.favourite === true;
+  const onSteam = filters.steam === true;
   const choose = (status: GridStatus) => {
-    if (status === filters.status && !favourites) return;
+    if (status === filters.status) return;
     const next = { ...filters, status };
     delete next.favourite;
+    delete next.steam;
     onChange(next);
   };
   const chooseFavourites = () => {
     if (favourites) return;
     const next = { ...filters, favourite: true };
     delete next.status;
+    delete next.steam;
+    onChange(next);
+  };
+  const chooseSteam = () => {
+    if (onSteam) return;
+    const next = { ...filters, steam: true };
+    delete next.status;
+    delete next.favourite;
     onChange(next);
   };
 
@@ -68,11 +83,14 @@ export const FilterBar = ({ filters, onChange }: Props) => {
       accessibilityLabel="Status"
     >
       <Chip label="Favourites" icon="star" selected={favourites} onPress={chooseFavourites} />
+      {steam ? (
+        <Chip label="Steam" icon="logo-steam" selected={onSteam} onPress={chooseSteam} />
+      ) : null}
       {GRID_STATUSES.map((status) => (
         <Chip
           key={status}
           label={STATUS_LABEL[status]}
-          selected={!favourites && filters.status === status}
+          selected={filters.status === status}
           onPress={() => choose(status)}
         />
       ))}

@@ -1,5 +1,6 @@
 import type { Game, Genre, Platform } from '@gameplan/domain';
 import type { IgdbClient } from './client';
+import type { SteamMatch } from './map';
 
 export type FakeIgdb = {
   client: IgdbClient;
@@ -16,7 +17,7 @@ export type FakeIgdb = {
  */
 export const createFakeIgdb = (
   games: readonly Game[],
-  reference: { genres?: Genre[]; platforms?: Platform[] } = {},
+  reference: { genres?: Genre[]; platforms?: Platform[]; steam?: readonly SteamMatch[] } = {},
 ): FakeIgdb => {
   let calls = 0;
   let failure: Error | null = null;
@@ -50,6 +51,9 @@ export const createFakeIgdb = (
             .slice(0, limit),
         ),
       getGames: (ids) => answer(() => games.filter((game) => ids.includes(game.id))),
+      getGamesInBackground: (ids) => answer(() => games.filter((game) => ids.includes(game.id))),
+      findSteamGames: (appIds) =>
+        answer(() => (reference.steam ?? []).filter((match) => appIds.includes(match.appId))),
       getGenres: () => answer(() => reference.genres ?? []),
       getPlatforms: () => answer(() => reference.platforms ?? []),
       getPopularGames: (offset, limit) => answer(() => games.slice(offset, offset + limit)),

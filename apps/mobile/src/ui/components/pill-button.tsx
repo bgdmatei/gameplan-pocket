@@ -8,19 +8,18 @@ import { PressableScale } from './pressable-scale';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
+type Variant = 'filled' | 'frosted';
+
 /**
  * `filled`: the gold fill, for the one main action. `frosted`: translucent, for
  * secondary actions laid over art or the ground, like the references' share row.
+ * `plain`: raised with a line border, text only, for a card's row of actions.
  */
-type Variant = 'filled' | 'frosted';
-
 type PillProps = {
   label: string;
   onPress: () => void;
-  icon?: IconName;
-  variant?: Variant;
   disabled?: boolean;
-};
+} & ({ variant?: Variant; icon?: IconName } | { variant: 'plain'; icon?: never });
 
 /** A full-height pill with a label, and an icon before it if given. */
 export const PillButton = ({
@@ -31,6 +30,26 @@ export const PillButton = ({
   disabled = false,
 }: PillProps) => {
   const { colors } = useTheme();
+  if (variant === 'plain') {
+    return (
+      <PressableScale
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        style={[
+          styles.plain,
+          { backgroundColor: colors.raised, borderColor: colors.line },
+          { opacity: disabled ? disabledOpacity : 1 },
+        ]}
+      >
+        <Text style={[type.callout, styles.plainLabel, { color: colors.text }]} numberOfLines={1}>
+          {label}
+        </Text>
+      </PressableScale>
+    );
+  }
   const filled = variant === 'filled';
   const ink = filled ? colors.onAccent : colors.text;
   const content = (
@@ -125,6 +144,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   edge: { borderWidth: StyleSheet.hairlineWidth },
+  plain: {
+    minHeight: minTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  plainLabel: { fontWeight: '600' },
   round: { width: minTouchTarget, height: minTouchTarget, borderRadius: radius.pill },
   roundFill: {
     width: minTouchTarget,

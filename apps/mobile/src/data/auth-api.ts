@@ -1,12 +1,12 @@
 import {
-  HEADERS,
-  PROTOCOL_VERSION,
   errorResponseSchema,
   meResponseSchema,
   refreshResponseSchema,
   verifyResponseSchema,
 } from '@gameplan/contracts';
 import type { ErrorResponse, VerifyRequest } from '@gameplan/contracts';
+import { parseJson, sendRequest } from './http';
+import type { HttpRequest, Schema } from './http';
 
 /** The server's refusals the phone acts on, by the contract's own error codes. */
 const REFUSALS = [
@@ -47,20 +47,6 @@ export type AuthApiConfig = {
  */
 const TIMEOUT_MS = 15_000;
 
-type Schema<T> = {
-  safeParse: (value: unknown) => { success: true; data: T } | { success: false };
-};
-
-type Init = { method: 'GET' | 'POST'; body?: unknown; accessToken?: string };
-
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 /** The auth routes. Bodies hold emails, codes and tokens: none are ever logged here. */
 export const createAuthApi = ({
   baseUrl,
@@ -71,52 +57,35 @@ export const createAuthApi = ({
   /** The answer's text, or which way it failed. */
   const send = async (
     path: string,
-    init: Init,
+    init: HttpRequest,
   ): Promise<{ kind: 'ok'; text: string } | Failure> => {
-    let response: Response;
-    let text: string;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), timeoutMs);
-    try {
-      response = await fetch(`${baseUrl}${path}`, {
-        signal: abort.signal,
-        method: init.method,
-        headers: {
-          [HEADERS.appVersion]: appVersion,
-          [HEADERS.protocolVersion]: String(PROTOCOL_VERSION),
-          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(init.accessToken === undefined
-            ? {}
-            : { Authorization: `Bearer ${init.accessToken}` }),
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      });
-      text = await response.text();
-    } catch {
-      return { kind: 'offline' };
-    } finally {
-      clearTimeout(timer);
-    }
-    if (response.ok) return { kind: 'ok', text };
+    const answer = await sendRequest({ baseUrl, appVersion, fetch, timeoutMs }, path, init);
+    if (answer === null) return { kind: 'offline' };
+    const { status, text } = answer;
+    if (status >= 200 && status <= 299) return { kind: 'ok', text };
 
     const error = errorResponseSchema.safeParse(parseJson(text));
     const code = error.success ? error.data.error : null;
-    if ((response.status === 401 || response.status === 409) && isRefusal(code)) {
+    if ((status === 401 || status === 409) && isRefusal(code)) {
       return { kind: code };
     }
-    if (response.status === 401) return { kind: 'unauthorized' };
+    if (status === 401) return { kind: 'unauthorized' };
     // A 5xx is the server's trouble, not the session's: treated like offline.
-    return response.status >= 500 ? { kind: 'offline' } : { kind: 'failed' };
+    return status >= 500 ? { kind: 'offline' } : { kind: 'failed' };
   };
 
-  const parsed = async <T>(path: string, init: Init, schema: Schema<T>): Promise<AuthResult<T>> => {
+  const parsed = async <T>(
+    path: string,
+    init: HttpRequest,
+    schema: Schema<T>,
+  ): Promise<AuthResult<T>> => {
     const result = await send(path, init);
     if (result.kind !== 'ok') return result;
     const body = schema.safeParse(parseJson(result.text));
     return body.success ? { kind: 'ok', value: body.data } : { kind: 'failed' };
   };
 
-  const bodiless = async (path: string, init: Init): Promise<AuthResult<void>> => {
+  const bodiless = async (path: string, init: HttpRequest): Promise<AuthResult<void>> => {
     const result = await send(path, init);
     return result.kind === 'ok' ? { kind: 'ok', value: undefined } : result;
   };

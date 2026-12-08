@@ -30,6 +30,7 @@ const SECRET_NAMES = [
   'JWT_SECRET',
   'CODE_SECRET',
   'RESEND_API_KEY',
+  'STEAM_API_KEY',
 ];
 const CONTROL = 'Run the storage contract';
 

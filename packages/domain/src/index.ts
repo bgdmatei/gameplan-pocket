@@ -58,6 +58,7 @@ export type {
   EntryPatch,
 } from './library-entry/changes';
 export {
+  PLAYTIME_MAX_MINUTES,
   hoursMinutesToMinutes,
   minutesToHoursMinutes,
   playtimeMinutesSchema,

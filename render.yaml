@@ -53,6 +53,12 @@ services:
         value: resend
       - key: RESEND_API_KEY
         sync: false
+      # Steam import (module 12): a Steam Web API key. Unset, import is off.
+      - key: STEAM_API_KEY
+        sync: false
+      # This service's own https URL, where Steam's login returns. Unset, Steam is off.
+      - key: PUBLIC_URL
+        sync: false
       - key: EMAIL_FROM
         sync: false
       # Empty until the web app exists.

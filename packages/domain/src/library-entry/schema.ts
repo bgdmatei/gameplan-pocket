@@ -30,6 +30,7 @@ export const libraryEntrySchema = z
     // Hides the game from the library without losing its history. Games are
     // archived, never deleted (SPEC-domain-model.md decision 12).
     archived: z.boolean(),
+    ownedOnSteam: z.boolean().optional(),
     createdAt: isoDateTimeSchema,
   })
   .strict();

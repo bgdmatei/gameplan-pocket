@@ -193,15 +193,19 @@ describe('migration 009', () => {
   });
 });
 
-describe('migration 011', () => {
-  // Protocol 2 withheld note conflicts and text bases, and the device's pull
-  // position is past them: only a re-read of the snapshot brings them.
+describe.each([
+  // Protocol 2 withheld note conflicts and text bases.
+  { migration: 11, before: 10 },
+  // Older builds dropped ownedOnSteam from pulled ops.
+  { migration: 12, before: 11 },
+])('migration $migration', ({ before }) => {
+  // The device's pull position is past what it dropped: only a re-read of the snapshot brings it.
   it('marks a synced device for a re-sync, and leaves a new one alone', async () => {
     for (const bootstrapped of [1, 0]) {
       const database = new DatabaseSync(':memory:');
       const executor = createTestExecutor(database);
-      await migrate(executor, MIGRATIONS.slice(0, 10));
-      database.exec(`UPDATE sync_state SET bootstrapped = ${String(bootstrapped)}`);
+      await migrate(executor, MIGRATIONS.slice(0, before));
+      database.exec(`UPDATE sync_state SET bootstrapped = ${String(bootstrapped)}, resync = 0`);
 
       await migrate(executor);
 

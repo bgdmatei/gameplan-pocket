@@ -1,7 +1,8 @@
 import { applyEntryChange } from '@gameplan/domain';
 import type { EntryPatch } from '@gameplan/domain';
+import { isUnsortedImport } from '@gameplan/storage';
 import type { StorageAdapter } from '@gameplan/storage';
-import { commitLocalEdit } from '@gameplan/sync';
+import { IMPORT_NODE_ID, commitLocalEdit } from '@gameplan/sync';
 import type { SyncEnv } from '@gameplan/sync';
 
 export type EntryEdit = {
@@ -10,6 +11,7 @@ export type EntryEdit = {
   today: string;
   /** The game's platforms, so a platform it doesn't run on is refused. */
   gamePlatformIds: readonly number[];
+  claimStatus?: boolean;
 };
 
 /**
@@ -24,12 +26,21 @@ export type EntryEdit = {
 export const editEntry = async (
   adapter: StorageAdapter,
   env: SyncEnv,
-  { entryId, patch, today, gamePlatformIds }: EntryEdit,
+  { entryId, patch, today, gamePlatformIds, claimStatus = false }: EntryEdit,
 ): Promise<boolean> => {
+  const placing = claimStatus && (await isUnsortedImport(adapter, entryId, IMPORT_NODE_ID));
   const op = await commitLocalEdit(adapter, env, {
     entity: 'library_entry',
     id: entryId,
-    update: (current) => applyEntryChange(current, patch, { today, gamePlatformIds }),
+    update: (current) => {
+      const change = applyEntryChange(current, patch, {
+        today,
+        gamePlatformIds,
+        placing,
+      });
+      if (!placing || change.changed.status !== undefined) return change;
+      return { ...change, changed: { ...change.changed, status: change.next.status } };
+    },
   });
   return op !== null;
 };

@@ -111,3 +111,63 @@ describe('catalog service', () => {
     expect(igdb.calls()).toBe(1);
   });
 });
+
+describe('Steam app ids', () => {
+  const steam = [
+    { appId: 292030, gameId: WITCHER_3.id },
+    { appId: 367520, gameId: SILKSONG.id },
+    { appId: 367520, gameId: HOLLOW_KNIGHT.id },
+  ];
+
+  const setUp = async () => {
+    const db = await createTestDb();
+    const repository = createCatalogRepository(db);
+    const igdb = createFakeIgdb([WITCHER_3, HOLLOW_KNIGHT, SILKSONG], { steam });
+    const service = createCatalogService({
+      repository,
+      igdb: igdb.client,
+      logger: { warn: () => {} },
+    });
+    return { db, repository, igdb, service };
+  };
+
+  it('asks IGDB once, caches the games, and answers a repeat from the table', async () => {
+    const { repository, igdb, service } = await setUp();
+
+    const first = await service.resolveSteamApps([292030, 367520, 999]);
+    const calls = igdb.calls();
+    const repeat = await service.resolveSteamApps([292030]);
+
+    expect(first).toEqual(new Map([[292030, WITCHER_3.id]]));
+    expect(repeat).toEqual(first);
+    expect(igdb.calls()).toBe(calls);
+    expect(await repository.getGames([WITCHER_3.id])).toHaveLength(1);
+  });
+
+  it('leaves a Steam app IGDB lists under two games unmatched, for the user to pick', async () => {
+    const { service } = await setUp();
+
+    expect(await service.resolveSteamApps([367520])).toEqual(new Map());
+  });
+
+  it('refreshes a matched game cached with an older set of fields', async () => {
+    const { db, repository, igdb, service } = await setUp();
+    await repository.upsertGames([WITCHER_3]);
+    await db.updateTable('games').set({ catalog_fields: 0 }).execute();
+
+    await service.resolveSteamApps([292030]);
+
+    expect(igdb.calls()).toBe(2);
+    expect(await repository.getOutdatedIds([WITCHER_3.id])).toEqual([]);
+  });
+
+  it('asks about a large library in batches', async () => {
+    const { igdb, service } = await setUp();
+    const library = [292030, ...Array.from({ length: 449 }, (_, i) => 1_000_000 + i)];
+
+    const resolved = await service.resolveSteamApps(library);
+
+    expect(resolved).toEqual(new Map([[292030, WITCHER_3.id]]));
+    expect(igdb.calls()).toBe(3 + 1);
+  });
+});

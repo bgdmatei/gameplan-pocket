@@ -1,57 +1,29 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CATALOG_LIMITS } from '@gameplan/contracts';
-import type { Platform } from '@gameplan/domain';
-import {
-  CATALOG_TABLES,
-  LIBRARY_ENTRY_TABLES,
-  getGamesByIds,
-  getReference,
-  listLibraryGrid,
-  searchGames,
-} from '@gameplan/storage';
+import { CATALOG_TABLES, LIBRARY_ENTRY_TABLES, getReference, searchGames } from '@gameplan/storage';
 import { router, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { startTimer } from '@/data/perf';
 import { useQuery } from '@/data/use-query';
 import { mergeSearch } from '@/features/search/merge';
+import { listRecentGames } from '@/features/search/recent';
 import type { SearchNotice } from '@/features/search/merge';
 import { useRemoteSearch } from '@/features/search/use-remote-search';
 import { EmptyState } from '@/ui/components/empty-state';
 import { Frosted } from '@/ui/components/frosted';
 import { GameRow } from '@/ui/components/game-row';
 import { LoadFailed } from '@/ui/components/load-failed';
+import { SearchField } from '@/ui/components/search-field';
 import type { GameRowProps } from '@/ui/components/game-row';
 import { releaseYear } from '@/ui/labels';
-import { platformLabel, playablePlatforms } from '@/ui/platforms';
+import { platformRowFields } from '@/ui/platforms';
 import { useTabBarSpace } from '@/ui/components/tab-bar';
-import { displayMaxScale, minTouchTarget, radius, space, type } from '@/ui/theme';
+import { displayMaxScale, radius, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 
 type Row = Omit<GameRowProps, 'onPress'>;
-
-/**
- * The platforms a game can be played on, as the row shows them, in the app's
- * usual order. An id this phone has no name for (a remote result naming a
- * platform IGDB added since) is left out rather than shown as a number.
- */
-const platformLine = (
-  ids: readonly number[],
-  known: readonly Platform[],
-): { shown: string | null; spoken: string | null } => {
-  const platforms = playablePlatforms(ids, known);
-  if (platforms.length === 0) return { shown: null, spoken: null };
-  return {
-    shown: platforms.map(platformLabel).join(' · '),
-    spoken: platforms.map((platform) => platform.name).join(', '),
-  };
-};
-
-const platformFields = ({ shown, spoken }: ReturnType<typeof platformLine>) => ({
-  platforms: shown,
-  platformsSpoken: spoken,
-});
 
 const NOTICE: Record<Exclude<SearchNotice, null>, string> = {
   offline: 'Offline: showing games on this phone only.',
@@ -99,17 +71,7 @@ const SearchScreen = () => {
     setText(next);
   };
 
-  const recent = useQuery(
-    async (db) => {
-      const page = await listLibraryGrid(db, { sort: 'recent', limit: 20 });
-      // The grid's slim rows carry no platforms; these few come from the games.
-      const games = await getGamesByIds(db, [...new Set(page.rows.map((row) => row.gameId))]);
-      const platformIds = new Map(games.map((game) => [game.id, game.platformIds]));
-      return page.rows.map((row) => ({ ...row, platformIds: platformIds.get(row.gameId) ?? [] }));
-    },
-    LIBRARY_ENTRY_TABLES,
-    [],
-  );
+  const recent = useQuery(listRecentGames, LIBRARY_ENTRY_TABLES, []);
   const reference = useQuery(getReference, CATALOG_TABLES, []);
   const known = reference.status === 'ready' ? reference.data.platforms : [];
   const remote = useRemoteSearch(searching ? query : null);
@@ -121,7 +83,7 @@ const SearchScreen = () => {
         name: game.name,
         coverImageId: game.coverImageId,
         releaseYear: releaseYear(game.firstReleaseDate),
-        ...platformFields(platformLine(game.platformIds, known)),
+        ...platformRowFields(game.platformIds, known),
       }))
     : recent.status === 'ready'
       ? recent.data.map((row) => ({
@@ -129,7 +91,7 @@ const SearchScreen = () => {
           name: row.name,
           coverImageId: row.coverImageId,
           releaseYear: null,
-          ...platformFields(platformLine(row.platformIds, known)),
+          ...platformRowFields(row.platformIds, known),
         }))
       : [];
 
@@ -209,24 +171,7 @@ const SearchScreen = () => {
           >
             Search
           </Text>
-          <View
-            style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}
-          >
-            <Ionicons name="search" size={18} color={colors.muted} />
-            <TextInput
-              value={text}
-              onChangeText={changeText}
-              placeholder="Game name"
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Search games"
-              autoCorrect={false}
-              autoCapitalize="none"
-              clearButtonMode="while-editing"
-              returnKeyType="search"
-              maxLength={CATALOG_LIMITS.queryMaxLength}
-              style={[type.body, styles.input, { color: colors.text }]}
-            />
-          </View>
+          <SearchField value={text} onChangeText={changeText} accessibilityLabel="Search games" />
         </View>
       </Frosted>
     </View>
@@ -245,17 +190,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   title: { paddingBottom: space.sm },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: minTouchTarget,
-    paddingLeft: space.md,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  // The clear button sits at the input's end, inside the pill.
-  input: { flex: 1, minHeight: minTouchTarget, paddingRight: space.md },
   section: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
   notice: {
     flexDirection: 'row',

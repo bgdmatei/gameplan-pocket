@@ -9,6 +9,8 @@ import { migration008 } from './008-game-developer';
 import { migration009 } from './009-rating-scale';
 import { migration010 } from './010-note-conflict-node-id';
 import { migration011 } from './011-protocol-3-resync';
+import { migration012 } from './012-owned-on-steam';
+import { migration013 } from './013-steam-linked';
 import type { Migration } from './types';
 
 /**
@@ -28,6 +30,8 @@ export const MIGRATIONS: readonly Migration[] = [
   migration009,
   migration010,
   migration011,
+  migration012,
+  migration013,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.number ?? 0;

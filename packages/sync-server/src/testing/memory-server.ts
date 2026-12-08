@@ -73,7 +73,7 @@ export const createMemoryServer = ({ now }: { now: () => number }): MemoryServer
     const nowMs = now();
 
     ops.forEach((raw, index) => {
-      const result = checkOp(raw, nowMs);
+      const result = checkOp(raw, nowMs, 'device');
       if (!result.ok) {
         rejected.push({ index, reason: result.reason, ...(result.opId && { opId: result.opId }) });
         return;

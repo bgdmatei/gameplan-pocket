@@ -42,4 +42,33 @@ describe('rate-limited queue', () => {
       expect(starts.filter((s) => s >= start && s < start + 1_000).length).toBeLessThanOrEqual(4);
     }
   });
+
+  it('runs an import in the background without refusing a search', async () => {
+    vi.useFakeTimers();
+    const queue = createRateLimitedQueue({ perSecond: 4, maxInFlight: 8, maxWaiting: 20 });
+    const starts: number[] = [];
+    const request = async (): Promise<void> => {
+      starts.push(Date.now());
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    };
+
+    const imported = Array.from({ length: 40 }, () => queue.runInBackground(request));
+    const searches: Promise<string>[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      searches.push(
+        queue.run(request).then(
+          () => 'done',
+          (error: unknown) => (error instanceof QueueFullError ? 'refused' : 'failed'),
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(333);
+    }
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    expect(new Set(await Promise.all(searches))).toEqual(new Set(['done']));
+    await expect(Promise.all(imported)).resolves.toHaveLength(40);
+    for (const start of starts) {
+      expect(starts.filter((s) => s >= start && s < start + 1_000).length).toBeLessThanOrEqual(4);
+    }
+  });
 });

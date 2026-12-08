@@ -42,3 +42,11 @@ The glossary of the game logbook: the words used in code, specs, issues and comm
 
 - **Signed out**: the default; the app works fully. **Sign-in**: an emailed 6-digit code (ADR-014). **Sign-out** erases the local database.
 - **Catalog data vs user data**: kept strictly apart (ADR-016). Catalog is cached server-side from IGDB; user data is per-account.
+
+## Steam
+
+- **Steam link**: an account's SteamID64, proven by Log in with Steam (OpenID). One Steam account links to one account. Unlinking keeps the games.
+- **Import**: a server job (ADR-013) that reads the linked account's owned games and writes them into the user's op log as ops from the **import node**, a node id reserved for imports. Runs when Steam is linked, on Sync, and daily. What it may overwrite is ADR-018.
+- **Owned on Steam** (`ownedOnSteam`): a flag on a library entry that only the import writes.
+- **Unsorted game**: an entry owned on Steam whose status was set by the import and never by a device (its status clock is the import node's). The Library's Steam chip lists every game owned on Steam, sorted or not; a status chip and the Now Playing shelf show a Steam game only once it's sorted, so an import doesn't fill Backlog (Favourites still shows a favourited one). Picking a status on the game screen, even the current one, sorts it, free of the transition table. A game owned on Steam can never move to Wishlist: you have it already.
+- **Unmatched game**: an owned Steam game the import couldn't match to a catalog game. The user matches it through search or hides it (the API calls this ignore); a match counts for that user only, and a hidden game is never listed or imported again.
