@@ -2,7 +2,8 @@ import { entryId } from '@gameplan/sync';
 import type { Op, RowState } from '@gameplan/sync';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import type { ImportFailure } from '@gameplan/contracts';
-import type { Database, ImportState, ImportsTable } from '../db/schema';
+import type { Database, ImportState, ImportsTable, UnmatchedState } from '../db/schema';
+import type { OwnedSteamGame } from '../steam/client';
 import { lockUserLog, pushWithin, readRowStates } from '../sync/repository';
 
 const UNIQUE_VIOLATION = '23505';
@@ -11,19 +12,23 @@ export type ImportRow = Selectable<ImportsTable>;
 
 export type BatchWrite = { ops: Op[]; figures: Map<number, number>; lastClock: string | null };
 
-export type UnmatchedGame = {
-  appId: number;
-  name: string;
-  playtimeMinutes: number;
-  playedRecently: boolean;
+export type Alongside = (tx: Transaction<Database>) => Promise<void>;
+
+export type Batch = {
+  importId: string | null;
+  userId: string;
+  gameIds: readonly number[];
+  compute: (rows: Map<number, RowState>, figures: Map<number, number>) => BatchWrite;
+  alongside?: Alongside;
 };
 
-export type UnmatchedRow = UnmatchedGame & {
-  state: 'open' | 'matched' | 'ignored';
+export type UnmatchedRow = OwnedSteamGame & { state: UnmatchedState; gameId: number | null };
+
+export type UserMatch = {
+  appId: number;
+  state: Exclude<UnmatchedState, 'open'>;
   gameId: number | null;
 };
-
-export type UserMatch = { appId: number; state: 'matched' | 'ignored'; gameId: number | null };
 
 export type ImportRepository = ReturnType<typeof createImportRepository>;
 
@@ -142,7 +147,7 @@ export const createImportRepository = (db: Kysely<Database>) => {
         .execute();
     },
 
-    saveUnmatched: async (userId: string, games: readonly UnmatchedGame[]): Promise<void> => {
+    saveUnmatched: async (userId: string, games: readonly OwnedSteamGame[]): Promise<void> => {
       if (games.length === 0) return;
       await db
         .insertInto('import_unmatched')
@@ -210,13 +215,7 @@ export const createImportRepository = (db: Kysely<Database>) => {
         .execute();
     },
 
-    writeBatch: async (
-      importId: string | null,
-      userId: string,
-      gameIds: readonly number[],
-      compute: (rows: Map<number, RowState>, figures: Map<number, number>) => BatchWrite,
-      alongside?: (tx: Transaction<Database>) => Promise<void>,
-    ): Promise<void> => {
+    writeBatch: async ({ importId, userId, gameIds, compute, alongside }: Batch): Promise<void> => {
       await db.transaction().execute(async (tx) => {
         await lockUserLog(tx, userId);
         const states = await readRowStates(tx, userId, 'library_entry', gameIds.map(entryId));

@@ -6,7 +6,7 @@ import type { CatalogService } from '../catalog/service';
 import type { Logger } from '../logger';
 import { SteamError } from '../steam/client';
 import type { OwnedGames, OwnedSteamGame, SteamClient } from '../steam/client';
-import type { BatchWrite, ImportRepository, ImportRow } from './repository';
+import type { Alongside, BatchWrite, ImportRepository, ImportRow } from './repository';
 
 const BATCH = 100;
 const LOST_QUEUED_MS = 10 * 60 * 1000;
@@ -82,33 +82,33 @@ export const createImportService = ({
     logger.warn(`steam import failed: ${reason}`);
   };
 
-  const writeGames = async (
-    {
-      userId,
-      importId,
-      opKey,
-      addToHeld = false,
-      alongside,
-    }: {
-      userId: string;
-      importId: string | null;
-      opKey: string;
-      addToHeld?: boolean;
-      alongside?: Parameters<ImportRepository['writeBatch']>[4];
-    },
-    games: Map<number, OwnedGame>,
-    startClock: string | null,
-  ): Promise<void> => {
+  const writeGames = async ({
+    userId,
+    importId,
+    opKey,
+    games,
+    startClock,
+    addToHeld = false,
+    alongside,
+  }: {
+    userId: string;
+    importId: string | null;
+    opKey: string;
+    games: Map<number, OwnedGame>;
+    startClock: string | null;
+    addToHeld?: boolean;
+    alongside?: Alongside;
+  }): Promise<void> => {
     let lastClock = startClock ?? (await repository.lastClock(userId));
     for (const gameIds of chunks(
       [...games.keys()].sort((a, b) => a - b),
       BATCH,
     )) {
-      await repository.writeBatch(
+      await repository.writeBatch({
         importId,
         userId,
         gameIds,
-        (rows, figures): BatchWrite => {
+        compute: (rows, figures): BatchWrite => {
           const ops: Op[] = [];
           const written = new Map<number, number>();
           const nowMs = now();
@@ -122,7 +122,7 @@ export const createImportService = ({
             const change = importChange(
               owned,
               rows.get(gameId) ?? { fields: {}, clocks: {} },
-              figures.get(gameId) ?? null,
+              held,
               { nowMs, lastClock },
             );
             written.set(gameId, change.steamMinutes);
@@ -148,7 +148,7 @@ export const createImportService = ({
           return { ops, figures: written, lastClock };
         },
         alongside,
-      );
+      });
     }
   };
 
@@ -188,11 +188,13 @@ export const createImportService = ({
       unmatched: unmatched.length,
     });
 
-    await writeGames(
-      { userId: row.user_id, importId: row.id, opKey: row.id },
+    await writeGames({
+      userId: row.user_id,
+      importId: row.id,
+      opKey: row.id,
       games,
-      row.last_clock,
-    );
+      startClock: row.last_clock,
+    });
     await repository.finish(row.id, 'done', null, new Date(now()));
   };
 
@@ -249,22 +251,20 @@ export const createImportService = ({
       if (game === null || game.state !== 'open') return 'not_found';
       const { games, stale } = await catalog.getGames([gameId]);
       if (games.length === 0) return stale ? 'unavailable' : 'unknown_game';
-      await writeGames(
-        {
-          userId,
-          importId: null,
-          opKey: `match:${String(appId)}:${String(gameId)}`,
-          addToHeld: true,
-          alongside: (tx) => repository.choose(userId, appId, { state: 'matched', gameId }, tx),
-        },
-        new Map([
+      await writeGames({
+        userId,
+        importId: null,
+        opKey: `match:${String(appId)}:${String(gameId)}`,
+        games: new Map([
           [
             gameId,
             { gameId, playtimeMinutes: game.playtimeMinutes, playedRecently: game.playedRecently },
           ],
         ]),
-        null,
-      );
+        startClock: null,
+        addToHeld: true,
+        alongside: (tx) => repository.choose(userId, appId, { state: 'matched', gameId }, tx),
+      });
       return 'matched';
     },
 

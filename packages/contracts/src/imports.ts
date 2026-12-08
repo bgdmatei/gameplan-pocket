@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const STEAM_RETURN_URL = 'gameplan://steam';
+
 export const STEAM_LINK_RESULTS = ['linked', 'failed', 'already_linked'] as const;
 
 export const steamLinkResultSchema = z.enum(STEAM_LINK_RESULTS);

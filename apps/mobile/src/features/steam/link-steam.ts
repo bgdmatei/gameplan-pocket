@@ -1,8 +1,6 @@
-import { steamLinkResultSchema } from '@gameplan/contracts';
+import { STEAM_RETURN_URL, steamLinkResultSchema } from '@gameplan/contracts';
 import type { SteamLinkResult } from '@gameplan/contracts';
 import type { SteamApi } from '@/data/steam-api';
-
-export const STEAM_RETURN_URL = 'gameplan://steam';
 
 export type AuthSessionResult = { type: 'success'; url: string } | { type: 'cancel' | 'dismiss' };
 

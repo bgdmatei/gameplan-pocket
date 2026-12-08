@@ -1,15 +1,11 @@
+import type { SteamPlaytime } from '@gameplan/sync';
 import { z } from 'zod';
 
 const OWNED_GAMES_URL = 'https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/';
 
 const STEAM_ID = /^7656119\d{10}$/;
 
-export type OwnedSteamGame = {
-  appId: number;
-  name: string;
-  playtimeMinutes: number;
-  playedRecently: boolean;
-};
+export type OwnedSteamGame = SteamPlaytime & { appId: number; name: string };
 
 export type OwnedGames =
   { kind: 'ok'; games: OwnedSteamGame[]; unreadable: number } | { kind: 'private_profile' };

@@ -6,7 +6,9 @@ import { fieldClocks } from '../merge/merge';
 import type { RowState } from '../merge/merge';
 import { IMPORT_NODE_ID } from './node';
 
-export type OwnedGame = { gameId: number; playtimeMinutes: number; playedRecently: boolean };
+export type SteamPlaytime = { playtimeMinutes: number; playedRecently: boolean };
+
+export type OwnedGame = SteamPlaytime & { gameId: number };
 
 export type ImportContext = { nowMs: number; lastClock: string | null };
 

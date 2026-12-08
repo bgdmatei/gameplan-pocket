@@ -53,6 +53,8 @@ export type SteamLinkNoncesTable = {
 
 export type ImportState = Import['state'];
 
+export type UnmatchedState = 'open' | 'matched' | 'ignored';
+
 export type ImportsTable = {
   id: Generated<string>;
   user_id: string;
@@ -74,7 +76,7 @@ export type ImportUnmatchedTable = {
   user_id: string;
   app_id: number;
   name: string;
-  state: ColumnType<'open' | 'matched' | 'ignored', 'open' | 'matched' | 'ignored' | undefined>;
+  state: ColumnType<UnmatchedState, UnmatchedState | undefined>;
   game_id: number | null;
   playtime_minutes: ColumnType<number, number | undefined, number>;
   played_recently: ColumnType<boolean, boolean | undefined, boolean>;
