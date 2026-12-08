@@ -1,13 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CATALOG_LIMITS } from '@gameplan/contracts';
-import {
-  CATALOG_TABLES,
-  LIBRARY_ENTRY_TABLES,
-  getGamesByIds,
-  getReference,
-  listLibraryGrid,
-  searchGames,
-} from '@gameplan/storage';
+import { CATALOG_TABLES, LIBRARY_ENTRY_TABLES, getReference, searchGames } from '@gameplan/storage';
 import { router, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
@@ -15,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { startTimer } from '@/data/perf';
 import { useQuery } from '@/data/use-query';
 import { mergeSearch } from '@/features/search/merge';
+import { listRecentGames } from '@/features/search/recent';
 import type { SearchNotice } from '@/features/search/merge';
 import { useRemoteSearch } from '@/features/search/use-remote-search';
 import { EmptyState } from '@/ui/components/empty-state';
@@ -77,17 +71,7 @@ const SearchScreen = () => {
     setText(next);
   };
 
-  const recent = useQuery(
-    async (db) => {
-      const page = await listLibraryGrid(db, { sort: 'recent', limit: 20 });
-      // The grid's slim rows carry no platforms; these few come from the games.
-      const games = await getGamesByIds(db, [...new Set(page.rows.map((row) => row.gameId))]);
-      const platformIds = new Map(games.map((game) => [game.id, game.platformIds]));
-      return page.rows.map((row) => ({ ...row, platformIds: platformIds.get(row.gameId) ?? [] }));
-    },
-    LIBRARY_ENTRY_TABLES,
-    [],
-  );
+  const recent = useQuery(listRecentGames, LIBRARY_ENTRY_TABLES, []);
   const reference = useQuery(getReference, CATALOG_TABLES, []);
   const known = reference.status === 'ready' ? reference.data.platforms : [];
   const remote = useRemoteSearch(searching ? query : null);
