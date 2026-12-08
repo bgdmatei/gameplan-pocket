@@ -50,7 +50,7 @@ export const SteamDrawer = ({ visible, busy, onLogIn, onClose }: Props) => {
         <Text style={[type.callout, styles.lead, { color: colors.muted }]}>
           Sync your library with Steam
         </Text>
-        <PrimaryButton label="Log in with Steam" busy={busy} onPress={onLogIn} />
+        <PrimaryButton label="Continue to Steam" busy={busy} onPress={onLogIn} />
       </View>
     </Modal>
   );
