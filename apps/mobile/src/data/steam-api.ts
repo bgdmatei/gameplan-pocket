@@ -1,6 +1,4 @@
 import {
-  HEADERS,
-  PROTOCOL_VERSION,
   errorResponseSchema,
   importResponseSchema,
   steamLinkStartResponseSchema,
@@ -8,7 +6,8 @@ import {
   unmatchedResponseSchema,
 } from '@gameplan/contracts';
 import type { Import, SteamLinkStatus, UnmatchedChoice, UnmatchedGame } from '@gameplan/contracts';
-import type { SyncAuth, SyncToken } from './sync-api';
+import { parseJson, sendRequest, sendSignedIn } from './http';
+import type { HttpRequest, Schema, SessionAuth, SessionToken } from './http';
 
 export type SteamResult<T> =
   | { kind: 'ok'; value: T }
@@ -24,26 +23,14 @@ type Failure = Exclude<SteamResult<never>, { kind: 'ok' }>;
 export type SteamApiConfig = {
   baseUrl: string;
   appVersion: string;
-  auth: SyncAuth;
+  auth: SessionAuth;
   fetch?: typeof fetch;
   timeoutMs?: number;
 };
 
 const TIMEOUT_MS = 15_000;
 
-type Schema<T> = {
-  safeParse: (value: unknown) => { success: true; data: T } | { success: false };
-};
-
-type Init = { method: 'GET' | 'POST' | 'DELETE'; body?: unknown };
-
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
+type Init = Pick<HttpRequest, 'method' | 'body'>;
 
 const refusal = (status: number, text: string): Failure => {
   const body = errorResponseSchema.safeParse(parseJson(text));
@@ -55,7 +42,7 @@ const refusal = (status: number, text: string): Failure => {
   return { kind: 'failed' };
 };
 
-const noToken = (token: SyncToken): Failure =>
+const noToken = (token: SessionToken): Failure =>
   token.kind === 'offline' ? { kind: 'offline' } : { kind: 'signed_out' };
 
 export const createSteamApi = ({
@@ -65,51 +52,17 @@ export const createSteamApi = ({
   fetch = globalThis.fetch,
   timeoutMs = TIMEOUT_MS,
 }: SteamApiConfig) => {
-  const send = async (
-    path: string,
-    init: Init,
-    accessToken: string,
-  ): Promise<{ status: number; text: string } | null> => {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), timeoutMs);
-    try {
-      const response = await fetch(`${baseUrl}${path}`, {
-        signal: abort.signal,
-        method: init.method,
-        headers: {
-          [HEADERS.appVersion]: appVersion,
-          [HEADERS.protocolVersion]: String(PROTOCOL_VERSION),
-          Authorization: `Bearer ${accessToken}`,
-          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      });
-      return { status: response.status, text: await response.text() };
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
   const call = async <T>(
     path: string,
     init: Init,
     schema: Schema<T> | null,
   ): Promise<SteamResult<T | null>> => {
-    const first = await auth.accessToken();
-    if (first.kind !== 'ok') return noToken(first);
-    let answer = await send(path, init, first.token);
-    if (answer?.status === 401) {
-      const second = await auth.rejected(first.token);
-      if (second.kind !== 'ok') return noToken(second);
-      answer = await send(path, init, second.token);
-      if (answer?.status === 401) {
-        await auth.end();
-        return { kind: 'signed_out' };
-      }
-    }
-    if (answer === null) return { kind: 'offline' };
+    const answer = await sendSignedIn(auth, (accessToken) =>
+      sendRequest({ baseUrl, appVersion, fetch, timeoutMs }, path, { ...init, accessToken }),
+    );
+    if (answer.kind === 'no_token') return noToken(answer.token);
+    if (answer.kind === 'ended') return { kind: 'signed_out' };
+    if (answer.kind === 'unreachable') return { kind: 'offline' };
     if (answer.status < 200 || answer.status > 299) return refusal(answer.status, answer.text);
     if (schema === null) return { kind: 'ok', value: null };
     const body = schema.safeParse(parseJson(answer.text));

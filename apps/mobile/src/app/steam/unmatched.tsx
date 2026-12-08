@@ -10,6 +10,7 @@ import { steamApi } from '@/features/steam/steam-client';
 import { EmptyState } from '@/ui/components/empty-state';
 import { LoadFailed } from '@/ui/components/load-failed';
 import { useToast } from '@/ui/components/toast';
+import { SESSION_ENDED, STEAM_NOT_ANSWERED } from '@/ui/labels';
 import { displayMaxScale, minTouchTarget, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 
@@ -122,9 +123,7 @@ const UnmatchedScreen = () => {
               return;
             }
             toast.show(
-              hidden.kind === 'signed_out'
-                ? 'Your sign-in ended. Sign in again to keep this library.'
-                : 'Steam didn’t answer. Try again.',
+              hidden.kind === 'signed_out' ? SESSION_ENDED : STEAM_NOT_ANSWERED,
               'problem',
             );
           })();

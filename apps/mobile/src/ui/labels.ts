@@ -1,5 +1,9 @@
 import type { EntryStatus, NoteItemType } from '@gameplan/domain';
 
+export const SESSION_ENDED = 'Your sign-in ended. Sign in again to keep this library.';
+
+export const STEAM_NOT_ANSWERED = 'Steam didn’t answer. Try again.';
+
 /** How each status reads on screen; always shown with its colour, never instead of it. */
 export const STATUS_LABEL: Record<EntryStatus, string> = {
   wishlist: 'Wishlist',

@@ -19,6 +19,7 @@ import { eraseWarning, libraryCounts, signOut } from '@/features/account/sign-ou
 import { requestSync } from '@/features/sync/sync-requests';
 import { ThemeButton } from '@/ui/components/theme-button';
 import { useToast } from '@/ui/components/toast';
+import { SESSION_ENDED } from '@/ui/labels';
 import { displayMaxScale, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 
@@ -64,7 +65,7 @@ const AccountScreen = () => {
       const status = await checkSession(session, authApi);
       if (status === 'ended') {
         setStep({ kind: 'email' });
-        toast.show('Your sign-in ended. Sign in again to keep this library.');
+        toast.show(SESSION_ENDED);
         return;
       }
       // Reachability shows in the sync line (#23), live, not as of this check.

@@ -12,7 +12,7 @@ import { EmptyState } from '@/ui/components/empty-state';
 import { SearchField } from '@/ui/components/search-field';
 import { GameRow } from '@/ui/components/game-row';
 import { useToast } from '@/ui/components/toast';
-import { releaseYear } from '@/ui/labels';
+import { SESSION_ENDED, releaseYear } from '@/ui/labels';
 import { platformRowFields } from '@/ui/platforms';
 import { displayMaxScale, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
@@ -71,9 +71,7 @@ const MatchScreen = () => {
     }
     matching.current = false;
     toast.show(
-      chosen.kind === 'signed_out'
-        ? 'Your sign-in ended. Sign in again to keep this library.'
-        : 'Matching didn’t work. Try again.',
+      chosen.kind === 'signed_out' ? SESSION_ENDED : 'Matching didn’t work. Try again.',
       'problem',
     );
   };

@@ -4,9 +4,11 @@ import { openAuthSessionAsync } from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useDatabase } from '@/data/database';
+import { PillButton } from '@/ui/components/pill-button';
 import { PressableScale } from '@/ui/components/pressable-scale';
 import { useToast } from '@/ui/components/toast';
-import { disabledOpacity, minTouchTarget, radius, space, type } from '@/ui/theme';
+import { SESSION_ENDED, STEAM_NOT_ANSWERED } from '@/ui/labels';
+import { minTouchTarget, radius, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 import { linkSteam } from './link-steam';
 import type { AuthSessionResult, LinkOutcome } from './link-steam';
@@ -17,8 +19,6 @@ import { SteamDrawer } from './steam-drawer';
 type Known = { linked: false } | { linked: true; toMatch: number };
 
 const LINK_FAILED = 'Linking Steam didn’t work. Try again.';
-const NOT_ANSWERED = 'Steam didn’t answer. Try again.';
-const SESSION_ENDED = 'Your sign-in ended. Sign in again to keep this library.';
 
 const openAuthSession = async (url: string, returnUrl: string): Promise<AuthSessionResult> => {
   const result = await openAuthSessionAsync(url, returnUrl);
@@ -31,30 +31,6 @@ const load = async (): Promise<Known | null> => {
   if (!status.value.linked) return { linked: false };
   const unmatched = await steamApi.unmatched();
   return { linked: true, toMatch: unmatched.kind === 'ok' ? unmatched.value.length : 0 };
-};
-
-type PillProps = { label: string; disabled: boolean; onPress: () => void };
-
-const Pill = ({ label, disabled, onPress }: PillProps) => {
-  const { colors } = useTheme();
-  return (
-    <PressableScale
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      style={[
-        styles.pill,
-        { backgroundColor: colors.raised, borderColor: colors.line },
-        { opacity: disabled ? disabledOpacity : 1 },
-      ]}
-    >
-      <Text style={[type.callout, styles.pillLabel, { color: colors.text }]} numberOfLines={1}>
-        {label}
-      </Text>
-    </PressableScale>
-  );
 };
 
 export const LinkPlatforms = () => {
@@ -120,7 +96,7 @@ export const LinkPlatforms = () => {
       setKnown({ linked: false });
       return;
     }
-    toast.show(started.kind === 'signed_out' ? SESSION_ENDED : NOT_ANSWERED, 'problem');
+    toast.show(started.kind === 'signed_out' ? SESSION_ENDED : STEAM_NOT_ANSWERED, 'problem');
   };
 
   const disconnect = (): void => {
@@ -138,7 +114,10 @@ export const LinkPlatforms = () => {
               setKnown({ linked: false });
               return;
             }
-            toast.show(unlinked.kind === 'signed_out' ? SESSION_ENDED : NOT_ANSWERED, 'problem');
+            toast.show(
+              unlinked.kind === 'signed_out' ? SESSION_ENDED : STEAM_NOT_ANSWERED,
+              'problem',
+            );
           })();
         },
       },
@@ -159,7 +138,12 @@ export const LinkPlatforms = () => {
           <Ionicons name="logo-steam" size={22} color={colors.text} />
           <Text style={[type.headline, styles.name, { color: colors.text }]}>Steam</Text>
           {known.linked ? null : (
-            <Pill label="Connect" disabled={busy} onPress={() => setDrawer(true)} />
+            <PillButton
+              variant="plain"
+              label="Connect"
+              disabled={busy}
+              onPress={() => setDrawer(true)}
+            />
           )}
         </View>
         {toMatch > 0 ? (
@@ -177,10 +161,15 @@ export const LinkPlatforms = () => {
         {known.linked ? (
           <View style={styles.actions}>
             <View style={styles.action}>
-              <Pill label="Sync" disabled={busy} onPress={() => void sync()} />
+              <PillButton
+                variant="plain"
+                label="Sync"
+                disabled={busy}
+                onPress={() => void sync()}
+              />
             </View>
             <View style={styles.action}>
-              <Pill label="Disconnect" disabled={busy} onPress={disconnect} />
+              <PillButton variant="plain" label="Disconnect" disabled={busy} onPress={disconnect} />
             </View>
           </View>
         ) : null}
@@ -208,13 +197,4 @@ const styles = StyleSheet.create({
   toMatch: { flexDirection: 'row', alignItems: 'center', minHeight: minTouchTarget },
   actions: { flexDirection: 'row', gap: space.sm },
   action: { flex: 1 },
-  pill: {
-    minHeight: minTouchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  pillLabel: { fontWeight: '600' },
 });
