@@ -28,7 +28,7 @@ export type LibrarySort = 'recent' | 'released' | 'name' | 'rating' | 'playtime'
 export type SortDirection = 'asc' | 'desc';
 
 const unsortedImport = (alias: string): string =>
-  `(${alias}.owned_on_steam = 1 AND substr(COALESCE(json_extract(${alias}.field_hlc, '$.status'), ''), -17) = ':' || ?)`;
+  `(${alias}.owned_on_steam = 1 AND COALESCE(json_extract(${alias}.field_hlc, '$.status'), '') LIKE '%:' || ?)`;
 
 export type ListLibraryOptions = {
   status?: EntryStatus;
