@@ -30,7 +30,6 @@ const SECRET_NAMES = [
   'JWT_SECRET',
   'CODE_SECRET',
   'RESEND_API_KEY',
-  // Steam import (module 12).
   'STEAM_API_KEY',
 ];
 const CONTROL = 'Run the storage contract';
