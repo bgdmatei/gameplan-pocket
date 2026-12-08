@@ -176,4 +176,61 @@ export const schemaCases: readonly AdapterCase[] = [
       );
     },
   },
+  {
+    name: 'dates a Now Playing game from its move to Playing, not its last edit',
+    run: async (adapter) => {
+      await migrate(adapter);
+      const node = 'a1b2c3d4e5f60718';
+      const clock = (wallMs: string) => `${wallMs}:00000:${node}`;
+      const codec = SYNCED_ROWS.library_entries;
+      const games = [
+        [1, 'Alpha', '001796119200000', '2026-12-08T10:00:00.000Z'],
+        [2, 'Beta', '001796464800000', '2026-12-05T10:00:00.000Z'],
+      ] as const;
+      for (const [id, name] of games) {
+        await adapter.execute(
+          'INSERT INTO games (id, name, slug, fetched_at) VALUES (?, ?, ?, ?)',
+          [id, name, `game-${String(id)}`, '2026-12-01T10:00:00.000Z'],
+        );
+      }
+      await adapter.transaction((tx) =>
+        writeRows(tx, {
+          rows: games.map(([id, , movedToPlaying, lastEdit]) => ({
+            table: codec.table,
+            row: codec.toRow(
+              createEntry(
+                {
+                  id: `entry-${String(id)}`,
+                  gameId: id,
+                  status: 'playing',
+                  createdAt: '2026-12-01T10:00:00.000Z',
+                },
+                { today: '2026-12-01' },
+              ),
+              {
+                fieldHlc: JSON.stringify({
+                  progress: clock('001796724000000'),
+                  status: clock(movedToPlaying),
+                }),
+                deleted: false,
+                now: lastEdit,
+              },
+            ),
+          })),
+        }),
+      );
+
+      assertEqual(
+        (await listNowPlaying(adapter, '0000000000000001')).map((game) => [
+          game.name,
+          game.playingSince,
+        ]),
+        [
+          ['Beta', '2026-12-05T10:00:00.000Z'],
+          ['Alpha', '2026-12-01T10:00:00.000Z'],
+        ],
+        'Now Playing',
+      );
+    },
+  },
 ];

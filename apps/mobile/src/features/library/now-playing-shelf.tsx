@@ -1,11 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { DomainValidationError } from '@gameplan/domain';
 import {
-  CATALOG_TABLES,
   LIBRARY_ENTRY_TABLES,
   NOTE_CONFLICT_TABLES,
   SHELF_SIZE,
-  getReference,
   listGamesWithOpenConflicts,
   listNowPlaying,
 } from '@gameplan/storage';
@@ -25,7 +23,6 @@ import { Sheet } from '@/ui/components/sheet';
 import { GameRowsSkeleton } from '@/ui/components/skeleton';
 import { useToast } from '@/ui/components/toast';
 import { STATUS_LABEL, timeSince } from '@/ui/labels';
-import { platformById, platformLabel } from '@/ui/platforms';
 import { radius, space, tabularNumbers, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
 import { SHELF_STATUSES, setStatusFromShelf } from './now-playing';
@@ -39,7 +36,7 @@ const openGame = (gameId: number) =>
 
 /**
  * Every game set to Playing, at the top of the library: a sideways row of
- * image cards for the five most recently started, and See all for the rest.
+ * image cards for the five most recently moved to Playing, and See all for the rest.
  * Tap a card to open the game, hold it to move it on (Paused, Completed,
  * Dropped); the last card, while the row has room, finds a game in Search.
  */
@@ -54,11 +51,9 @@ export const NowPlayingShelf = () => {
     LIBRARY_ENTRY_TABLES,
     [],
   );
-  const reference = useQuery(getReference, CATALOG_TABLES, []);
   const conflicts = useQuery(listGamesWithOpenConflicts, NOTE_CONFLICT_TABLES, []);
   const conflicted = new Set(conflicts.status === 'ready' ? conflicts.data : []);
   const games = playing.status === 'ready' ? playing.data : [];
-  const known = reference.status === 'ready' ? reference.data.platforms : [];
   // The row's start inset and the gaps come off first; the end is the peek.
   const cardWidth = Math.floor((width - space.lg - VISIBLE * space.md) / (VISIBLE + PEEK));
   const now = Date.now();
@@ -79,12 +74,6 @@ export const NowPlayingShelf = () => {
       })),
       { text: 'Cancel', style: 'cancel' },
     ]);
-
-  const caption = (game: ShelfGame, spoken: boolean): string => {
-    const platform = platformById(game.platformId, known);
-    const name = platform === null ? null : spoken ? platform.name : platformLabel(platform);
-    return [name, timeSince(game.updatedAt, now)].filter(Boolean).join(' · ');
-  };
 
   return (
     <View style={styles.shelf}>
@@ -121,8 +110,7 @@ export const NowPlayingShelf = () => {
             imageId={game.coverImageId}
             gameId={game.gameId}
             title={game.name}
-            caption={caption(game, false)}
-            spokenCaption={caption(game, true)}
+            caption={timeSince(game.playingSince, now)}
             width={cardWidth}
             size="small"
             conflicted={conflicted.has(game.gameId)}

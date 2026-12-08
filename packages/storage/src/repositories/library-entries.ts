@@ -415,15 +415,15 @@ export const listGenresInLibrary = async (
 /** How many games the Now Playing shelf shows. */
 export const SHELF_SIZE = 5;
 
-export type ShelfGame = Pick<LibraryEntry, 'id' | 'gameId' | 'platformId'> &
+export type ShelfGame = Pick<LibraryEntry, 'id' | 'gameId'> &
   Pick<Game, 'name' | 'coverImageId'> & {
-    /** When the entry last changed, on this phone or by sync: the shelf's "2 days ago". */
-    updatedAt: string;
+    /** When the game was moved to Playing: the shelf's "2 days ago". */
+    playingSince: string;
   };
 
 /**
  * Every game being played, for the Now Playing shelf: the most recently
- * started first, then by name. The shelf shows the first `SHELF_SIZE` and a
+ * moved to Playing first, then by name. The shelf shows the first `SHELF_SIZE` and a
  * sheet the rest (spec decision 20). Few enough to read whole.
  */
 export const listNowPlaying = async (
@@ -433,24 +433,27 @@ export const listNowPlaying = async (
   const rows = await adapter.execute<{
     id: string;
     game_id: number;
-    platform_id: number | null;
-    updated_at: string;
+    playing_since: string;
     name: string;
     cover_image_id: string | null;
   }>(
-    `SELECT e.id, e.game_id, e.platform_id, e.updated_at, g.name, g.cover_image_id
+    `SELECT e.id, e.game_id, g.name, g.cover_image_id,
+       COALESCE(
+         strftime('%Y-%m-%dT%H:%M:%fZ',
+           CAST(substr(json_extract(e.field_hlc, '$.status'), 1, 15) AS INTEGER) / 1000,
+           'unixepoch'),
+         e.created_at) AS playing_since
      FROM library_entries e
      JOIN games g ON g.id = e.game_id
      WHERE e.deleted = 0 AND e.archived = 0 AND e.status = 'playing'
        AND NOT ${unsortedImport('e')}
-     ORDER BY e.started_on IS NULL, e.started_on DESC, g.name, e.id`,
+     ORDER BY COALESCE(json_extract(e.field_hlc, '$.status'), '') DESC, g.name, e.id`,
     [importNodeId],
   );
   return rows.map((row) => ({
     id: row.id,
     gameId: row.game_id,
-    platformId: row.platform_id,
-    updatedAt: row.updated_at,
+    playingSince: row.playing_since,
     name: row.name,
     coverImageId: row.cover_image_id,
   }));

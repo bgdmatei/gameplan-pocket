@@ -44,7 +44,7 @@ The rules that go with them:
 
 - **`Frosted`:** the app's only `BlurView`. It has a near-opaque `frostedTint` over the blur and becomes a solid `frostedFill` when iOS Reduce Transparency is on. It is used for chrome only (the tab bar, round header buttons, sheet heads, toasts and dropdowns), never inside a list or grid cell. Allow one per screen region.
 - **`FloatingTabBar` and `useTabBarSpace()`:** a frosted, rounded bar inset from the screen edges, with the active tab as a gold-tinted pill. Content scrolls beneath it.
-- **`ImageCard`:** a cover with a gradient, an uppercase label and a serif title, at `radius.small`. It is used for the Now Playing row.
+- **`ImageCard`:** a cover with a gradient, an uppercase label and a serif title, at `radius.small`. It is used for the Now Playing row, captioned only with the time since the game was moved to Playing, newest first; notes and other edits don't change it (no platform; owner, 2026-12-08).
 - **`Hero`:** a cover behind the top of a screen, fading into the ground. Two variants: `backdrop`, used by Game detail, is a blurred copy behind a sharp cover at 60% width (`radius.cover`); `full` shows the cover itself at full width, top-aligned.
 - **`PillButton` and `RoundButton`:** `RoundButton` is a frosted circle holding an icon, used for header actions (Library's Account, Archive and Debug, and Archive on the game screen). In iOS 26 headers, put it in `unstable_headerRightItems` with `hidesSharedBackground: true` so the system's glass doesn't draw a second background around it.
 - **`Sheet`:** a bottom sheet with a frosted head and a serif title.
