@@ -27,6 +27,14 @@ export type {
   SortDirection,
   ListLibraryOptions,
 } from './repositories/library-entries';
+export {
+  STATS_TABLES,
+  TOP_GENRES,
+  getGenreStats,
+  getMostPlayed,
+  getStatsSummary,
+} from './repositories/stats';
+export type { GenreHours, GenreStats, MostPlayed, StatsSummary } from './repositories/stats';
 export { writeRows } from './repositories/write';
 export type { AtomicWrite, PendingOp, Row, RowWrite } from './repositories/write';
 

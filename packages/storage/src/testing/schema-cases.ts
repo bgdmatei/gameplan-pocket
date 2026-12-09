@@ -11,6 +11,7 @@ import { SYNCED_ROWS, readSyncedRow } from '../repositories/synced-rows';
 import { writeRows } from '../repositories/write';
 import { assertEqual } from './assert';
 import type { AdapterCase } from './cases';
+import { statsCases } from './stats-cases';
 
 /**
  * Cases on the app's own schema, not the adapter contract: what a migration
@@ -233,4 +234,5 @@ export const schemaCases: readonly AdapterCase[] = [
       );
     },
   },
+  ...statsCases,
 ];
