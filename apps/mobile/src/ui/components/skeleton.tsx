@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import type { DimensionValue } from 'react-native';
-import { radius, space } from '../theme';
+import { minTouchTarget, radius, space } from '../theme';
 import { useTheme } from '../use-theme';
 
 type BlockProps = { width: DimensionValue; height?: number; aspectRatio?: number; round?: number };
@@ -50,7 +50,26 @@ export const GameRowsSkeleton = ({ count = 8 }: { count?: number }) => (
   </View>
 );
 
+export const PlainRowsSkeleton = ({ label, count = 8 }: { label: string; count?: number }) => {
+  const { colors } = useTheme();
+  return (
+    <View accessible accessibilityLabel={label} accessibilityState={{ busy: true }}>
+      {Array.from({ length: count }, (_, index) => (
+        <View key={index} style={[styles.plainRow, { borderBottomColor: colors.line }]}>
+          <SkeletonBlock width={index % 2 === 0 ? '60%' : '45%'} height={14} round={radius.pill} />
+        </View>
+      ))}
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
+  plainRow: {
+    minHeight: minTouchTarget + space.md,
+    justifyContent: 'center',
+    paddingVertical: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   // GameRow's insets, so the real rows land where the placeholders were.
   row: {
     flexDirection: 'row',

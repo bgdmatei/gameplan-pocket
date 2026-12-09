@@ -20,7 +20,7 @@ import { GameRow } from '@/ui/components/game-row';
 import { ImageCard } from '@/ui/components/image-card';
 import { PressableScale } from '@/ui/components/pressable-scale';
 import { Sheet } from '@/ui/components/sheet';
-import { GameRowsSkeleton } from '@/ui/components/skeleton';
+import { GameRowsSkeleton, SkeletonBlock } from '@/ui/components/skeleton';
 import { useToast } from '@/ui/components/toast';
 import { STATUS_LABEL, timeSince } from '@/ui/labels';
 import { radius, space, tabularNumbers, type } from '@/ui/theme';
@@ -96,43 +96,56 @@ export const NowPlayingShelf = () => {
           </PressableScale>
         ) : null}
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
-        // Snaps card by card, like the references' carousel.
-        snapToInterval={cardWidth + space.md}
-        decelerationRate="fast"
-      >
-        {games.slice(0, SHELF_SIZE).map((game) => (
-          <ImageCard
-            key={game.id}
-            imageId={game.coverImageId}
-            gameId={game.gameId}
-            title={game.name}
-            caption={timeSince(game.playingSince, now)}
-            width={cardWidth}
-            size="small"
-            conflicted={conflicted.has(game.gameId)}
-            onPress={() => openGame(game.gameId)}
-            onLongPress={() => moveOn(game)}
-            accessibilityHint="Opens the game. Hold to pause, complete or drop it"
-          />
-        ))}
-        {games.length < SHELF_SIZE ? (
-          <PressableScale
-            onPress={() => router.navigate('/search')}
-            accessibilityRole="button"
-            accessibilityLabel="Find a game to play"
-            style={[styles.empty, { width: cardWidth, borderColor: colors.line }]}
-          >
-            <Ionicons name="add" size={24} color={colors.muted} />
-            <Text style={[type.caption, styles.find, { color: colors.muted }]}>
-              Find a game to play
-            </Text>
-          </PressableScale>
-        ) : null}
-      </ScrollView>
+      {playing.status === 'loading' ? (
+        <View
+          style={[styles.row, styles.loading]}
+          accessible
+          accessibilityLabel="Loading the games you're playing"
+          accessibilityState={{ busy: true }}
+        >
+          {Array.from({ length: VISIBLE + 1 }, (_, index) => (
+            <SkeletonBlock key={index} width={cardWidth} aspectRatio={3 / 4} />
+          ))}
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.row}
+          // Snaps card by card, like the references' carousel.
+          snapToInterval={cardWidth + space.md}
+          decelerationRate="fast"
+        >
+          {games.slice(0, SHELF_SIZE).map((game) => (
+            <ImageCard
+              key={game.id}
+              imageId={game.coverImageId}
+              gameId={game.gameId}
+              title={game.name}
+              caption={timeSince(game.playingSince, now)}
+              width={cardWidth}
+              size="small"
+              conflicted={conflicted.has(game.gameId)}
+              onPress={() => openGame(game.gameId)}
+              onLongPress={() => moveOn(game)}
+              accessibilityHint="Opens the game. Hold to pause, complete or drop it"
+            />
+          ))}
+          {games.length < SHELF_SIZE ? (
+            <PressableScale
+              onPress={() => router.navigate('/search')}
+              accessibilityRole="button"
+              accessibilityLabel="Find a game to play"
+              style={[styles.empty, { width: cardWidth, borderColor: colors.line }]}
+            >
+              <Ionicons name="add" size={24} color={colors.muted} />
+              <Text style={[type.caption, styles.find, { color: colors.muted }]}>
+                Find a game to play
+              </Text>
+            </PressableScale>
+          ) : null}
+        </ScrollView>
+      )}
 
       <Sheet
         visible={showingAll}
@@ -176,6 +189,7 @@ const styles = StyleSheet.create({
   },
   more: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   row: { gap: space.md, paddingHorizontal: space.lg },
+  loading: { flexDirection: 'row', overflow: 'hidden' },
   empty: {
     aspectRatio: 3 / 4,
     gap: space.sm,

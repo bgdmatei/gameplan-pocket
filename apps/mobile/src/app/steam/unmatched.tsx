@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { steamApi } from '@/features/steam/steam-client';
 import { EmptyState } from '@/ui/components/empty-state';
 import { LoadFailed } from '@/ui/components/load-failed';
+import { PlainRowsSkeleton } from '@/ui/components/skeleton';
 import { useToast } from '@/ui/components/toast';
 import { SESSION_ENDED, STEAM_NOT_ANSWERED } from '@/ui/labels';
 import { displayMaxScale, minTouchTarget, space, type } from '@/ui/theme';
@@ -162,7 +163,7 @@ const UnmatchedScreen = () => {
             }}
           />
         ) : state.status === 'loading' ? (
-          <EmptyState icon="logo-steam" message="Loading your Steam games…" busy />
+          <PlainRowsSkeleton label="Loading your Steam games" />
         ) : (
           <EmptyState icon="checkmark-circle-outline" message="Every Steam game is matched." />
         )

@@ -58,7 +58,7 @@ The rules that go with them:
 - **`CoverCell`:** a cover with a platform chip at the top left and the open-note count at the top right. A favourite shows a gold `accentFill` banner along the cover's bottom edge with a star in it. There is no status text under the title; VoiceOver still reads the status.
 - **`EmptyState`:** an icon, serif copy, and the action that fills the screen.
 - **`LoadFailed`:** a failed read with "Try again". It never renders the error, because the error could quote a note (CLAUDE.md, Privacy).
-- **`SkeletonBlock`, `CoverGridSkeleton` and `GameRowsSkeleton`:** still placeholders in the shape of the final layout. There is no shimmer, because local reads finish in milliseconds.
+- **`SkeletonBlock`, `CoverGridSkeleton`, `GameRowsSkeleton` and `PlainRowsSkeleton`:** still placeholders in the shape of the final layout. There is no shimmer, because local reads finish in milliseconds. `PlainRowsSkeleton` is text rows with hairline separators (Games to match). Screens that own a shape build it from `SkeletonBlock`: Now Playing's cards and peek, the note form (`NoteFormSkeleton`), the Stats cards (2026-12-09). A screen never shows a spinner or a "Loading…"/"Searching…" message where content will be.
 - **`PressableScale`:** every tappable, springing on the UI thread and still respecting Reduce Motion. Full-width rows (`GameRow`) highlight on `raised` instead, inset with `radius.small`.
 - **`PrimaryButton`:** the screen's one main action, in the accent fill; disabled while it runs, so a double tap can't repeat it.
 - **`HeaderButton` and `HeaderIconButton`:** a text action (Cancel, Done) and an icon action (add, archive, delete) in a native header. `ThemeButton` is a `HeaderIconButton` that cycles the theme. Save's checkmark is `success` green, delete is `danger`. An action that would do nothing is disabled at `disabledOpacity` (40%): a note's Save until something changed, a new note's Add until it has text.
@@ -90,7 +90,7 @@ The rules that go with them:
 
 ## States (every data screen)
 
-`useQuery` returns `loading | ready | failed` (with `retry`). Loading shows a skeleton, a failure shows `LoadFailed`, and an empty result shows `EmptyState` with copy written for that screen. The note editor keeps rendering nothing for its one-row read.
+`useQuery` returns `loading | ready | failed` (with `retry`). Loading shows a skeleton, a failure shows `LoadFailed`, and an empty result shows `EmptyState` with copy written for that screen. The note editor shows its form's shapes while its row loads (2026-12-09; it used to render nothing).
 
 **A screen keeps one layout in every state:** loaded, loading, failed, empty, offline. Same padding, header placement and background. A state never gets its own container (a card or panel the loaded screen doesn't have). A library error state once lost the list's side padding and sat in a white card; that is the failure this rule prevents.
 

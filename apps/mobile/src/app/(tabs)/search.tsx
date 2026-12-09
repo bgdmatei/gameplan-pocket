@@ -15,6 +15,7 @@ import { EmptyState } from '@/ui/components/empty-state';
 import { Frosted } from '@/ui/components/frosted';
 import { GameRow } from '@/ui/components/game-row';
 import { LoadFailed } from '@/ui/components/load-failed';
+import { GameRowsSkeleton } from '@/ui/components/skeleton';
 import { SearchField } from '@/ui/components/search-field';
 import type { GameRowProps } from '@/ui/components/game-row';
 import { releaseYear } from '@/ui/labels';
@@ -108,14 +109,16 @@ const SearchScreen = () => {
       ? recent
       : null;
 
+  const loading = searching
+    ? local.status === 'loading' || remote.kind === 'waiting'
+    : recent.status === 'loading';
+
   const empty = !searching
     ? {
         icon: 'search' as const,
         message: 'Games you add show up here. Search by name to find one.',
       }
-    : remote.kind === 'waiting'
-      ? { icon: 'search' as const, message: 'Searching the catalog…', busy: true }
-      : { icon: 'help-circle-outline' as const, message: `No games match “${query}”.` };
+    : { icon: 'help-circle-outline' as const, message: `No games match “${query}”.` };
 
   return (
     <View style={styles.page}>
@@ -150,10 +153,12 @@ const SearchScreen = () => {
           ) : null
         }
         ListEmptyComponent={
-          failed === null ? (
-            <EmptyState {...empty} />
-          ) : (
+          failed !== null ? (
             <LoadFailed message="Games on this phone couldn’t be read." onRetry={failed.retry} />
+          ) : loading ? (
+            <GameRowsSkeleton />
+          ) : (
+            <EmptyState {...empty} />
           )
         }
       />

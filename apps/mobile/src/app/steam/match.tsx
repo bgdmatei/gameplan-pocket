@@ -9,6 +9,7 @@ import { mergeSearch } from '@/features/search/merge';
 import { useRemoteSearch } from '@/features/search/use-remote-search';
 import { steamApi } from '@/features/steam/steam-client';
 import { EmptyState } from '@/ui/components/empty-state';
+import { GameRowsSkeleton } from '@/ui/components/skeleton';
 import { SearchField } from '@/ui/components/search-field';
 import { GameRow } from '@/ui/components/game-row';
 import { useToast } from '@/ui/components/toast';
@@ -76,11 +77,11 @@ const MatchScreen = () => {
     );
   };
 
+  const loading = searching && (local.status === 'loading' || remote.kind === 'waiting');
+
   const empty = !searching
     ? { icon: 'search' as const, message: 'Search the catalog for this game.' }
-    : remote.kind === 'waiting'
-      ? { icon: 'search' as const, message: 'Searching the catalog…', busy: true }
-      : { icon: 'help-circle-outline' as const, message: `No games match “${query}”.` };
+    : { icon: 'help-circle-outline' as const, message: `No games match “${query}”.` };
 
   return (
     <FlatList
@@ -106,7 +107,7 @@ const MatchScreen = () => {
           />
         </View>
       }
-      ListEmptyComponent={<EmptyState {...empty} />}
+      ListEmptyComponent={loading ? <GameRowsSkeleton /> : <EmptyState {...empty} />}
     />
   );
 };

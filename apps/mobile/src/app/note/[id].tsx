@@ -10,12 +10,13 @@ import { useDatabase } from '@/data/database';
 import { syncEnv } from '@/data/env';
 import { useQuery } from '@/data/use-query';
 import { ConflictDrawer, conflictDrawerSpace } from '@/features/notes/conflict-drawer';
-import { NoteForm } from '@/features/notes/note-form';
+import { NoteForm, NoteFormSkeleton } from '@/features/notes/note-form';
 import { deleteNote } from '@/features/notes/note-session';
 import { useNoteConflict } from '@/features/notes/use-note-conflict';
 import { useNoteDraft } from '@/features/notes/use-note-draft';
 import { HeaderIconButton } from '@/ui/components/header-button';
 import { LoadFailed } from '@/ui/components/load-failed';
+import { SkeletonBlock } from '@/ui/components/skeleton';
 import { useToast } from '@/ui/components/toast';
 import { minTouchTarget, radius, space, type } from '@/ui/theme';
 import { useTheme } from '@/ui/use-theme';
@@ -24,8 +25,19 @@ const NoteScreen = () => {
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const note = useQuery((db) => getNoteItem(db, id), NOTE_ITEM_TABLES, [id]);
-  // One local row: it arrives within a frame, before a placeholder could be read.
-  if (note.status === 'loading') return null;
+  if (note.status === 'loading') {
+    return (
+      <View
+        style={[styles.page, styles.form]}
+        accessible
+        accessibilityLabel="Loading the note"
+        accessibilityState={{ busy: true }}
+      >
+        <NoteFormSkeleton />
+        <SkeletonBlock width="100%" height={minTouchTarget + space.xs} round={radius.card} />
+      </View>
+    );
+  }
   if (note.status === 'failed') {
     return <LoadFailed message="This note couldn’t be read." onRetry={note.retry} />;
   }
