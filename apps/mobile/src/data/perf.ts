@@ -8,7 +8,7 @@
  */
 const APP_START = performance.now();
 
-export type Metric = 'coldStart' | 'search' | 'filter' | 'write' | 'scrollFps';
+export type Metric = 'coldStart' | 'search' | 'filter' | 'write' | 'scrollFps' | 'stats';
 
 type Budget = { limit: number; unit: 'ms' | 'fps'; better: 'lower' | 'higher' };
 
@@ -18,6 +18,7 @@ export const BUDGETS: Readonly<Record<Metric, Budget>> = {
   filter: { limit: 100, unit: 'ms', better: 'lower' },
   write: { limit: 16, unit: 'ms', better: 'lower' },
   scrollFps: { limit: 58, unit: 'fps', better: 'higher' },
+  stats: { limit: 300, unit: 'ms', better: 'lower' },
 };
 
 export const METRICS = Object.keys(BUDGETS) as Metric[];

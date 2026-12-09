@@ -16,6 +16,7 @@ import { SignedInCard } from '@/features/account/signed-in-card';
 import { signIn, signInAfterErase } from '@/features/account/sign-in';
 import type { SignInResult } from '@/features/account/sign-in';
 import { eraseWarning, libraryCounts, signOut } from '@/features/account/sign-out';
+import { StatsRow } from '@/features/stats/stats-row';
 import { requestSync } from '@/features/sync/sync-requests';
 import { ThemeButton } from '@/ui/components/theme-button';
 import { useToast } from '@/ui/components/toast';
@@ -217,6 +218,7 @@ const AccountScreen = () => {
         >
           Account
         </Text>
+        <StatsRow />
         {step.kind === 'email' && (
           <EmailForm
             email={email}

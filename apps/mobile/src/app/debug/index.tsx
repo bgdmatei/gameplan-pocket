@@ -50,6 +50,7 @@ const METRIC_LABEL: Record<Metric, string> = {
   filter: 'Filter → grid',
   write: 'Edit → saved on screen',
   scrollFps: 'Grid scroll (JS fps)',
+  stats: 'Stats read',
 };
 
 const round = (value: number): string => String(Math.round(value));

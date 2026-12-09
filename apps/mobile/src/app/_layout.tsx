@@ -73,6 +73,7 @@ const RootLayout = () => {
                 <Stack.Screen name="note/[id]" options={withHeader('Note')} />
                 <Stack.Screen name="archive" options={withHeader('')} />
                 <Stack.Screen name="account" options={withHeader('')} />
+                <Stack.Screen name="stats" options={withHeader('')} />
                 <Stack.Screen name="steam/unmatched" options={withHeader('')} />
                 <Stack.Screen name="steam/match" options={withHeader('')} />
                 <Stack.Screen name="debug/index" options={withHeader('Debug')} />
