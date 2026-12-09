@@ -4,11 +4,19 @@ import {
   PENDING_OP_TABLES,
   SYNC_STATE_TABLES,
   countPendingOps,
+  getBacklogStats,
+  getGenreStats,
+  getMostPlayed,
+  getRatingStats,
+  getStatsSummary,
+  getSteamCounts,
   getSyncState,
+  listFinishedPerYear,
   listLibraryGrid,
+  listPlatformCounts,
 } from '@gameplan/storage';
 import { seed } from '@gameplan/storage/testing';
-import { tagId } from '@gameplan/sync';
+import { IMPORT_NODE_ID, tagId } from '@gameplan/sync';
 import catalog from '@gameplan/storage/testing/catalog.json';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -60,8 +68,9 @@ const megabytes = (bytes: number | null): string =>
 
 /**
  * What the sync engine thinks, and tools for testing on a real phone. Ships in
- * every build until EAS arrives (tasks/plan.md), and never shows user data:
- * the outbox lists field names, not values.
+ * every build until EAS arrives (tasks/plan.md). Never shows note text: the
+ * outbox lists field names, not values. Show stats prints library numbers and
+ * game names.
  */
 const DebugScreen = () => {
   const insets = useSafeAreaInsets();
@@ -74,8 +83,10 @@ const DebugScreen = () => {
   // The server's registration of this phone, moved here from Account (#33).
   // The session lives in the keychain, not SQLite, so it's read on focus.
   const [deviceId, setDeviceId] = useState<string | null | undefined>(undefined);
+  const [stats, setStats] = useState<[string, unknown][] | null>(null);
   const refresh = useCallback(() => {
     setReadAt(Date.now());
+    setStats(null);
     session
       .current()
       .then((current) => setDeviceId(current?.device.id ?? null))
@@ -97,8 +108,29 @@ const DebugScreen = () => {
   );
   const info = state.status === 'ready' ? state.data : null;
 
+  const showStats = async (): Promise<void> => {
+    setBusy('Reading stats…');
+    try {
+      setStats([
+        ['Summary', await getStatsSummary(adapter, IMPORT_NODE_ID)],
+        ['Most played', await getMostPlayed(adapter)],
+        ['Genres', await getGenreStats(adapter)],
+        ['Finished per year', await listFinishedPerYear(adapter, IMPORT_NODE_ID)],
+        ['Backlog', await getBacklogStats(adapter, IMPORT_NODE_ID)],
+        ['Platforms', await listPlatformCounts(adapter)],
+        ['Rating', await getRatingStats(adapter)],
+        ['Steam', await getSteamCounts(adapter)],
+      ]);
+    } catch (error) {
+      setStats([['Failed', error instanceof Error ? error.message : String(error)]]);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const seedLibrary = async (): Promise<void> => {
     setBusy('Seeding 5,000 games…');
+    setStats(null);
     try {
       // Rows only, no ops: a fake library for measuring, never for syncing.
       const games = gameSchema.array().parse(catalog.games);
@@ -123,6 +155,7 @@ const DebugScreen = () => {
           onPress: () => {
             void (async () => {
               setBusy('Erasing…');
+              setStats(null);
               try {
                 await signOut({ session, api: authApi, erase });
               } catch {
@@ -243,6 +276,12 @@ const DebugScreen = () => {
 
       {link('/debug/outbox', 'Outbox')}
       {link('/debug/storage-check', 'Run the storage contract')}
+      {action('Show stats', () => void showStats())}
+      {stats === null ? null : (
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+          {stats.map(([label, value]) => row(label, JSON.stringify(value, null, 1)))}
+        </View>
+      )}
       {link('/debug/sync-check', 'Sync check: commit one op, then sync with the API')}
 
       {busy === null ? null : <Text style={[type.subhead, { color: colors.muted }]}>{busy}</Text>}

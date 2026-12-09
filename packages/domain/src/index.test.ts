@@ -23,6 +23,7 @@ const EXPECTED_EXPORTS = [
   'genreSchema',
   'platformSchema',
   'isInLibrary',
+  'PC_PLATFORM_ID',
   'STEAM_DECK_PLATFORM_ID',
   'playablePlatformIds',
   'hasPlayablePlatform',

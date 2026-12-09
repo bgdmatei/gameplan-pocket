@@ -30,6 +30,17 @@ export type SortDirection = 'asc' | 'desc';
 export const unsortedImport = (alias: string): string =>
   `(${alias}.owned_on_steam = 1 AND COALESCE(json_extract(${alias}.field_hlc, '$.status'), '') LIKE '%:' || ?)`;
 
+const statusClock = (alias: string): string => `json_extract(${alias}.field_hlc, '$.status')`;
+
+export const statusSince = (alias: string): string =>
+  `COALESCE(
+     CASE WHEN ${statusClock(alias)} GLOB '${'[0-9]'.repeat(15)}*'
+           AND CAST(substr(${statusClock(alias)}, 1, 15) AS INTEGER) > 0
+       THEN strftime('%Y-%m-%dT%H:%M:%fZ',
+         CAST(substr(${statusClock(alias)}, 1, 15) AS INTEGER) / 1000.0, 'unixepoch')
+     END,
+     ${alias}.created_at)`;
+
 export type ListLibraryOptions = {
   status?: EntryStatus;
   favourite?: boolean;
@@ -438,11 +449,7 @@ export const listNowPlaying = async (
     cover_image_id: string | null;
   }>(
     `SELECT e.id, e.game_id, g.name, g.cover_image_id,
-       COALESCE(
-         strftime('%Y-%m-%dT%H:%M:%fZ',
-           CAST(substr(json_extract(e.field_hlc, '$.status'), 1, 15) AS INTEGER) / 1000,
-           'unixepoch'),
-         e.created_at) AS playing_since
+       ${statusSince('e')} AS playing_since
      FROM library_entries e
      JOIN games g ON g.id = e.game_id
      WHERE e.deleted = 0 AND e.archived = 0 AND e.status = 'playing'

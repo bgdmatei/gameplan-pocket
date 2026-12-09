@@ -9,6 +9,7 @@ export type { CoverSize } from './catalog/cover-url';
 export { gameSchema, genreSchema, platformSchema } from './catalog/schema';
 export type { Game, Genre, Platform } from './catalog/schema';
 export {
+  PC_PLATFORM_ID,
   STEAM_DECK_PLATFORM_ID,
   hasPlayablePlatform,
   playablePlatformIds,

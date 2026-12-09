@@ -5,7 +5,7 @@
  */
 export const STEAM_DECK_PLATFORM_ID = 1_000_000_001;
 
-const PC = 6;
+export const PC_PLATFORM_ID = 6;
 const LINUX = 3;
 const MAC = 14;
 const BROWSER = 82;
@@ -23,7 +23,7 @@ const HIDDEN: ReadonlySet<number> = new Set([LINUX, MAC, BROWSER]);
  */
 export const playablePlatformIds = (catalogIds: readonly number[]): number[] => {
   const playable = catalogIds.filter((id) => !HIDDEN.has(id));
-  return catalogIds.includes(PC) || catalogIds.includes(LINUX)
+  return catalogIds.includes(PC_PLATFORM_ID) || catalogIds.includes(LINUX)
     ? [...playable, STEAM_DECK_PLATFORM_ID]
     : playable;
 };

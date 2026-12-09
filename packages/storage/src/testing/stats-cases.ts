@@ -2,7 +2,16 @@ import { migrate } from '@gameplan/db-schema';
 import { PLAYTIME_MAX_MINUTES, createEntry } from '@gameplan/domain';
 import type { EntryStatus, LibraryEntry } from '@gameplan/domain';
 import type { StorageAdapter } from '../adapter';
-import { getGenreStats, getMostPlayed, getStatsSummary } from '../repositories/stats';
+import {
+  getBacklogStats,
+  getGenreStats,
+  getMostPlayed,
+  getRatingStats,
+  getStatsSummary,
+  getSteamCounts,
+  listFinishedPerYear,
+  listPlatformCounts,
+} from '../repositories/stats';
 import { SYNCED_ROWS } from '../repositories/synced-rows';
 import { writeRows } from '../repositories/write';
 import { assertEqual } from './assert';
@@ -20,6 +29,7 @@ type Fixture = {
   cached?: boolean;
   deleted?: boolean;
   importedUnsorted?: boolean;
+  statusClock?: string | null;
   entry?: Partial<LibraryEntry>;
 };
 
@@ -67,6 +77,7 @@ const putEntries = async (
           minutes = 0,
           deleted = false,
           importedUnsorted,
+          statusClock = '001764583200000',
           entry,
         }) => ({
           table: codec.table,
@@ -81,9 +92,13 @@ const putEntries = async (
               ...entry,
             },
             {
-              fieldHlc: JSON.stringify({
-                status: `001764583200000:00000:${importedUnsorted === true ? IMPORT_NODE : DEVICE_NODE}`,
-              }),
+              fieldHlc: JSON.stringify(
+                importedUnsorted === true
+                  ? { status: `000000000000000:00000:${IMPORT_NODE}` }
+                  : statusClock === null
+                    ? {}
+                    : { status: `${statusClock}:00000:${DEVICE_NODE}` },
+              ),
               deleted,
               now,
             },
@@ -104,6 +119,11 @@ const allStats = async (adapter: StorageAdapter) => ({
   summary: await getStatsSummary(adapter, IMPORT_NODE),
   mostPlayed: await getMostPlayed(adapter),
   genres: await getGenreStats(adapter),
+  finished: await listFinishedPerYear(adapter, IMPORT_NODE),
+  backlog: await getBacklogStats(adapter, IMPORT_NODE),
+  platforms: await listPlatformCounts(adapter),
+  rating: await getRatingStats(adapter),
+  steam: await getSteamCounts(adapter),
 });
 
 export const statsCases: readonly AdapterCase[] = [
@@ -244,13 +264,125 @@ export const statsCases: readonly AdapterCase[] = [
     },
   },
   {
+    name: 'dates the oldest backlog game from its move to Backlog, leaving unsorted imports out',
+    run: async (adapter) => {
+      await seedLibrary(adapter, [
+        { gameId: 1, status: 'backlog', statusClock: '001764583200000' },
+        { gameId: 2, status: 'backlog', statusClock: '001748772000000' },
+        { gameId: 3, status: 'backlog', statusClock: null },
+        { gameId: 4, status: 'backlog', importedUnsorted: true },
+        { gameId: 5, status: 'playing', statusClock: '001700000000000' },
+        { gameId: 6, status: 'backlog', statusClock: '12' },
+        { gameId: 7, status: 'backlog', statusClock: '000000000000000' },
+      ]);
+
+      assertEqual(
+        await getBacklogStats(adapter, IMPORT_NODE),
+        {
+          games: 5,
+          oldest: {
+            entryId: 'entry-2',
+            gameId: 2,
+            name: 'Game 2',
+            waitingSince: '2025-06-01T10:00:00.000Z',
+          },
+        },
+        'backlog',
+      );
+    },
+  },
+  {
+    name: 'counts finished games by year, leaving unsorted imports out',
+    run: async (adapter) => {
+      await seedLibrary(adapter, [
+        { gameId: 1, status: 'completed', entry: { finishedOn: '2025-05-01' } },
+        { gameId: 2, status: 'completed', entry: { finishedOn: '2025-11-01' } },
+        { gameId: 3, status: 'completed', entry: { finishedOn: '2024-03-01' } },
+        {
+          gameId: 4,
+          status: 'completed',
+          importedUnsorted: true,
+          entry: { finishedOn: '2023-01-01' },
+        },
+        { gameId: 5, status: 'dropped', entry: { finishedOn: '2022-01-01' } },
+      ]);
+
+      assertEqual(
+        await listFinishedPerYear(adapter, IMPORT_NODE),
+        [
+          { year: 2025, games: 2 },
+          { year: 2024, games: 1 },
+        ],
+        'finished per year',
+      );
+    },
+  },
+  {
+    name: 'averages the rating over rated games only, clamping a crafted one',
+    run: async (adapter) => {
+      await seedLibrary(adapter, [
+        { gameId: 1, entry: { rating: 80 } },
+        { gameId: 2, entry: { rating: 70 } },
+        { gameId: 3 },
+        { gameId: 4 },
+        { gameId: 5 },
+      ]);
+      const craft = async (gameId: number, value: number | string) =>
+        adapter.execute('UPDATE library_entries SET rating = ? WHERE id = ?', [
+          value,
+          `entry-${String(gameId)}`,
+        ]);
+      await craft(4, 250);
+      await craft(5, 'great');
+
+      assertEqual(await getRatingStats(adapter), { averageStars: 4.2, rated: 3 }, 'rating');
+    },
+  },
+  {
+    name: 'counts games per platform, and on Steam against added by you',
+    run: async (adapter) => {
+      await seedLibrary(adapter, [
+        { gameId: 1, entry: { platformId: 167 } },
+        { gameId: 2, importedUnsorted: false, entry: { platformId: 48 } },
+        { gameId: 3, importedUnsorted: false, entry: { platformId: 48, archived: true } },
+        { gameId: 4, importedUnsorted: true },
+        { gameId: 5 },
+        { gameId: 6, deleted: true, entry: { platformId: 6 } },
+        { gameId: 7, importedUnsorted: true },
+        { gameId: 8 },
+      ]);
+
+      assertEqual(
+        await listPlatformCounts(adapter),
+        [
+          { platformId: 6, games: 2 },
+          { platformId: 48, games: 2 },
+          { platformId: null, games: 2 },
+          { platformId: 167, games: 1 },
+        ],
+        'platforms',
+      );
+      assertEqual(await getSteamCounts(adapter), { onSteam: 4, addedByYou: 3 }, 'Steam');
+    },
+  },
+  {
     name: 'gives the same stats on two devices holding the same rows edited at different times',
     run: async (adapter) => {
       const library: Fixture[] = [
         { gameId: 1, status: 'completed', minutes: 120, genres: ['RPG', 'Action'] },
         { gameId: 2, status: 'playing', minutes: 120, genres: ['Puzzle', 'Indie'] },
-        { gameId: 3, status: 'backlog', minutes: 0, genres: ['Shooter', 'Sport'] },
-        { gameId: 4, status: 'backlog', minutes: 0, genres: ['Arcade', 'Racing'] },
+        {
+          gameId: 3,
+          status: 'backlog',
+          genres: ['Shooter', 'Sport'],
+          entry: { platformId: 6, rating: 80 },
+        },
+        {
+          gameId: 4,
+          status: 'backlog',
+          genres: ['Arcade', 'Racing'],
+          entry: { platformId: 48, rating: 50 },
+        },
       ];
       await seedLibrary(adapter, library);
       const first = await allStats(adapter);

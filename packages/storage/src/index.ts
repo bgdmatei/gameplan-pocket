@@ -30,11 +30,27 @@ export type {
 export {
   STATS_TABLES,
   TOP_GENRES,
+  getBacklogStats,
   getGenreStats,
   getMostPlayed,
+  getRatingStats,
   getStatsSummary,
+  getSteamCounts,
+  listFinishedPerYear,
+  listPlatformCounts,
 } from './repositories/stats';
-export type { GenreHours, GenreStats, MostPlayed, StatsSummary } from './repositories/stats';
+export type {
+  BacklogStats,
+  FinishedInYear,
+  GenreHours,
+  GenreStats,
+  MostPlayed,
+  PlatformCount,
+  RatingStats,
+  StatsGame,
+  StatsSummary,
+  SteamCounts,
+} from './repositories/stats';
 export { writeRows } from './repositories/write';
 export type { AtomicWrite, PendingOp, Row, RowWrite } from './repositories/write';
 
