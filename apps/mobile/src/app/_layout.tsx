@@ -3,9 +3,10 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { DatabaseProvider } from '@/data/database';
 // Evaluated first thing, so its clock starts as the app's JS does (cold start, T19).
 import '@/data/perf';
+import '@/data/splash';
+import { DatabaseProvider } from '@/data/database';
 import { SyncTriggers } from '@/features/sync/sync-triggers';
 import { KeyboardDismiss } from '@/ui/components/keyboard-dismiss';
 import { ToastProvider } from '@/ui/components/toast';

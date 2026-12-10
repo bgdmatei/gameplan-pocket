@@ -13,6 +13,7 @@ import type { ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLibraryPages } from '@/data/use-library-pages';
 import { createScrollFpsMeter, markLibraryInteractive } from '@/data/perf';
+import { hideSplash } from '@/data/splash';
 import { useQuery } from '@/data/use-query';
 import { platformById, platformLabel } from '../platforms';
 import { space } from '../theme';
@@ -50,6 +51,8 @@ export const LibraryGrid = ({ filters, header, empty, bottomInset = 0, onShown }
   }, [filterKey]);
 
   useEffect(() => {
+    if (state.status === 'loading') return;
+    hideSplash();
     if (state.status !== 'ready') return;
     markLibraryInteractive();
     onShown?.();

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, InteractionManager, StyleSheet, Text, View } from 'react-native';
 import { space, type } from '@/ui/theme';
 import { clearCovers } from './cover-store';
+import { hideSplash, isSplashHidden, startSplashFallback } from './splash';
 import { useTheme } from '@/ui/use-theme';
 
 type Database = {
@@ -45,6 +46,7 @@ export const DatabaseProvider = ({ children }: { children: ReactNode }) => {
     migrate(adapter)
       .then(() => {
         setState({ kind: 'ready', adapter });
+        startSplashFallback();
         reopened.current?.resolve(adapter);
         reopened.current = null;
         // After the first frame, not before it (plan §12.4): drops cached games
@@ -59,6 +61,7 @@ export const DatabaseProvider = ({ children }: { children: ReactNode }) => {
         // so it is safe to log (CLAUDE.md §Privacy rules).
         console.warn('Database failed to open:', error instanceof Error ? error.message : error);
         setState({ kind: 'failed' });
+        hideSplash();
         reopened.current?.reject(error);
         reopened.current = null;
       });
@@ -95,13 +98,13 @@ export const DatabaseProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <View style={[styles.centred, { backgroundColor: colors.background }]}>
-      {state.kind === 'opening' ? (
-        <ActivityIndicator color={colors.accent} accessibilityLabel="Opening your library" />
-      ) : (
+      {state.kind === 'failed' ? (
         <Text style={[type.body, { color: colors.text }]}>
           Your library could not be opened. Close the app completely and open it again.
         </Text>
-      )}
+      ) : isSplashHidden() ? (
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Opening your library" />
+      ) : null}
     </View>
   );
 };
